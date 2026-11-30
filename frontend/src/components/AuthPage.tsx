@@ -368,14 +368,14 @@ export const AuthPage: React.FC = () => {
         <div className="relative z-10 p-12 pb-0 flex items-center justify-between">
           <Reveal><Logo size={46} tone="light" /></Reveal>
           <Reveal delay={150} className="hidden xl:flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-white/50">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> AI study companion
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Final Year Project
           </Reveal>
         </div>
 
         <div className="relative z-10 px-12 max-w-2xl">
           <RevealText
-            text="Study smarter with an AI that truly knows your"
-            accent={['smarter']}
+            text="Revise faster from your own"
+            accent={['faster']}
             delay={200}
             className="text-[3.4rem] xl:text-[4.2rem] font-display font-bold leading-[1.02] tracking-tight"
             accentClassName="font-elegant italic font-normal text-violet-300"
@@ -471,7 +471,7 @@ export const AuthPage: React.FC = () => {
                   onBlur={() => setTouched(t => ({ ...t, name: true }))}
                   autoComplete="name"
                   maxLength={80}
-                  placeholder="Jane Student"
+                  placeholder="Ali Khan"
                   aria-invalid={!!visibleError('name')}
                   className={inputClass('name')}
                 />
@@ -486,7 +486,7 @@ export const AuthPage: React.FC = () => {
                 onChange={e => setEmail(e.target.value)}
                 onBlur={() => setTouched(t => ({ ...t, email: true }))}
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder="ali.khan@gmail.com"
                 aria-invalid={!!visibleError('email')}
                 className={inputClass('email')}
               />
@@ -646,7 +646,7 @@ export const AuthPage: React.FC = () => {
                   <Field id="auth-email" label="Email" icon={Mail} error={visibleError('email')} delay={260}>
                     <input id="auth-email" type="email" value={email} autoFocus
                       onChange={e => setEmail(e.target.value)} onBlur={() => setTouched(t => ({ ...t, email: true }))}
-                      autoComplete="email" placeholder="you@example.com" aria-invalid={!!visibleError('email')} className={inputClass('email')} />
+                      autoComplete="email" placeholder="ali.khan@gmail.com" aria-invalid={!!visibleError('email')} className={inputClass('email')} />
                   </Field>
                   <button type="submit" disabled={isSubmitting}
                     className="btn-shine w-full bg-gradient-to-r from-primary-600 via-violet-600 to-indigo-600 text-white font-bold py-4 rounded-2xl shadow-xl shadow-primary-600/25 flex items-center justify-center gap-2 disabled:opacity-60 animate-rise" style={{ animationDelay: '330ms' }}>

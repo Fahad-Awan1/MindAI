@@ -14,18 +14,8 @@ CHUNK_VERSION = 2
 
 
 class RAGService:
-    """
-    Service for Retrieval Augmented Generation (RAG).
-
-    Role:
-    - Manages ChromaDB persistent client.
-    - Handles text splitting and embedding generation.
-    - Stores document chunks and retrieves relevant context.
-
-    Flow:
-    - `add_document`: Splits text -> Embeds -> Stores in ChromaDB.
-    - `search`: Embeds query -> Query ChromaDB -> Returns chunks.
-    """
+    """Vector search over document chunks. Text is split with RecursiveCharacterTextSplitter,
+    embedded with a Sentence-Transformers model and stored in ChromaDB (cosine distance)."""
 
     def __init__(self):
         self.client = None
@@ -78,15 +68,8 @@ class RAGService:
         self.add_segments(document_id, [(None, text)], metadata)
 
     def add_segments(self, document_id: str, segments: List[Tuple[Optional[str], str]], metadata: Optional[Dict] = None):
-        """
-        Add a document to the vector database.
-
-        Flow:
-        1. Initialize ChromaDB if needed.
-        2. Split each labelled segment (page, slide, section) into chunks.
-        3. Generate embeddings for chunks using `SentenceTransformer`.
-        4. Store chunks with their location label so answers can cite them.
-        """
+        """Index a document: split each labelled segment (page, slide, section) into chunks, embed them
+        and store them with their label so answers can cite where they came from."""
         self._ensure_initialized()
 
         chunks: List[str] = []

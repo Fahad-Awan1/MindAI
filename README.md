@@ -2,262 +2,137 @@
   <img src="frontend/public/logo.svg" alt="MindAI" width="320" />
 </p>
 
-# MindAI - Intelligent Student Study Assistant
+# MindAI - Student Study Assistant
 
-[![Python](https://img.shields.io/badge/Python-3.13-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.121-green.svg)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-19.2-blue.svg)](https://reactjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
+Final Year Project by Fahad Riaz, Zain Ul Abideen and Sahar Sultan.
 
-An AI-powered study companion built with **Python FastAPI** backend and **React** frontend, featuring **RAG (Retrieval Augmented Generation)** for enhanced document interactions.
+MindAI is a study assistant for university students. You upload your lecture slides, PDFs and notes, and it
+answers questions about them (with references to the page or slide), makes quizzes, exam papers, flashcards,
+study plans and mind maps from them, and lets a group of students study together in a shared room.
 
-## ✨ Features
+It runs as a website, as an installable web app (PWA) and as an Android app (Capacitor).
 
-- 📚 **Document Upload** - Support for PDF, DOCX, PPTX, Markdown, and Text files
-- 💬 **Streaming Chat with Citations** - Answers stream in, render as Markdown, and cite the exact page/slide/section they came from ([1], [2]); click a citation to see the passage or open it in the Reader
-- 🗂️ **Knowledge Base** - Query across all your documents simultaneously
-- 📖 **Reader** - Read any document and highlight text to Explain, Simplify, Make a flashcard or Quiz me
-- 🎯 **Adaptive Quizzes** - Topic-tagged questions, per-topic accuracy, "Focus on my weak topics", and **Explain my mistake** tutor chats
-- 🎴 **Spaced-Repetition Flashcards** - SM-2 scheduling (Again/Hard/Good/Easy) and a daily review queue across all decks
-- 🗣️ **Teach It Back** - Explain a concept in your own words (typed or spoken); the AI grades it and lists gaps and misconceptions
-- 📝 **Exam Generator** - Formal exam papers with answer keys; take the exam and get AI marking with per-question feedback
-- 📅 **Study Planner** & 🧠 **Mind Maps** - Multi-day plans and Mermaid concept maps
-- 🎧 **Audio Overview** - Turn a document into a two-host podcast with a synced transcript
-- 🕸️ **Concept Graph** - An interactive map of concepts across all documents, showing what they share
-- 🎙️ **Voice** - Dictate questions and explanations (Whisper) and have answers read aloud
-- 📈 **Progress Dashboard** - Study streaks, activity, quiz accuracy trend, mastery per document and weak topics; everything you generate is saved
+## Features
 
-- 🔐 **Accounts** - Sign up / sign in; every user's documents, chats and progress are private
-- 👥 **Study Rooms** - Real-time rooms with classmates: live chat, presence and typing indicators, shared documents,
-  an **@MindAI** moderator that answers the group with citations, and live **Quiz Battles** with a leaderboard
+- **Documents** - upload PDF, DOCX, PPTX, Markdown and text files. Several files (for example a whole semester's
+  lectures) can be combined into one collection that every tool works on.
+- **Chat with citations** - answers stream in and cite the page, slide or section they came from ([1], [2]).
+  Clicking a citation opens that passage in the Reader. You can also ask across all of your documents at once.
+- **Reader** - read a document and highlight text to get an explanation, a simpler version, a flashcard or a question.
+- **Quizzes** - eight question types (MCQ, multi-select, true/false, fill in the blank, matching, ordering, numeric,
+  short answer), difficulty and Bloom's-level control, questions spread over the whole document and linked to their
+  source. Results are tracked per topic, and a quiz can focus on your weak topics.
+- **Exam papers** - papers with sections (objective, short, long), marks, a time limit and a marking scheme.
+  You can sit the paper and have it marked, with feedback per question.
+- **Flashcards** - spaced repetition based on SM-2 (Again / Hard / Good / Easy) with a daily review queue.
+- **Teach it back** - explain a concept in your own words (typed or spoken) and get it checked against the document.
+- **Study planner and mind maps** - a day-by-day plan, and a Mermaid mind map of a document's topics.
+- **Audio overview** - a short two-person podcast about a document, with a transcript.
+- **Concept graph** - the concepts in your documents and how they connect.
+- **Lecture-to-notes** - upload a recording, or paste a YouTube or article link, and get timestamped notes.
+- **Study rooms** - real-time rooms with chat, shared documents, an @MindAI assistant and live quiz battles.
+- **AI study group** - a discussion with four AI classmates (Maya, Leo, Zoe and Omar) who each take a different role.
+- **Voice** - dictate questions (Whisper) and have answers read aloud.
+- **Accounts** - sign up with email (verified with a code) or Google. Each user's documents and progress are private.
+- **Progress** - streaks, activity, quiz scores over time, mastery per document and weak topics.
 
-- 🎓 **AI Study Group** - A seminar with AI classmates (Maya the Explainer, Leo the Skeptic, Zoe the Curious Beginner,
-  Omar the Devil's Advocate) who debate your documents with citations and pull you in; ends with a summary and feedback
-  on your contributions. The same classmates can be `@mentioned` inside Study Rooms.
+## Tech stack
 
-- 🎙️ **Lecture-to-Notes** - Upload a lecture recording (audio or video), or paste a YouTube or web-article link:
-  MindAI transcribes it (Whisper; YouTube captions when available), writes timestamped notes plus an overview, and
-  adds it as a document whose chat citations point to timestamps. Uses a bundled ffmpeg (no install needed).
+| Part | Technology |
+|---|---|
+| Backend | Python 3.13, FastAPI, SQLAlchemy with SQLite |
+| AI model | Groq API, `openai/gpt-oss-120b` (set with `GROQ_MODEL`) |
+| Search (RAG) | Sentence-Transformers `all-MiniLM-L6-v2` embeddings, ChromaDB vector store, LangChain text splitter |
+| Speech | Groq Whisper (speech to text), Orpheus (text to speech) |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, Mermaid, Cytoscape |
+| Mobile | Capacitor (Android) |
+| Auth | bcrypt password hashing, JWT tokens, Google sign-in |
 
-### Studying with friends (Study Rooms)
+## How the document search (RAG) works
 
-The frontend dev server proxies the API and WebSockets, so classmates only need one address:
+1. **Extract** - text is read from the file (PyPDF2, python-docx, python-pptx) and split into labelled parts
+   (pages, slides or sections), so answers can say where they came from.
+2. **Chunk** - each part is split into chunks of about 500 characters with a 50-character overlap
+   (`RecursiveCharacterTextSplitter`).
+3. **Embed** - every chunk is turned into a 384-dimensional vector with `all-MiniLM-L6-v2`, which runs locally.
+4. **Store** - chunks, vectors and their labels are saved in ChromaDB (cosine distance, HNSW index).
+5. **Retrieve** - the question is embedded the same way and the 5 closest chunks from the chosen documents are found.
+6. **Generate** - those chunks are given to the model as numbered sources, and it answers using only them,
+   citing them as [n].
 
-- **Same Wi-Fi/LAN:** start both servers as usual, then open **Study Rooms → (your room) → Invite classmates**.
-  The copied link uses your computer's network address (e.g. `http://192.168.x.x:5173/join/abc12345`) even if you
-  opened MindAI on `localhost`. Friends open it, create an account, and land in the room.
-  If they can't connect, allow **Node.js** through Windows Firewall for your network type.
-- **Friends elsewhere:** expose the frontend with a tunnel, e.g. `cloudflared tunnel --url http://localhost:5173`
-  (or `ngrok http 5173`), and share `https://<tunnel-address>/join/<code>`.
-  Only share links with people you trust — they can create accounts on your MindAI.
+Quizzes and exam papers don't use the first part of a document only: the document is split into passages and each
+batch of questions is written from a different part of it, so the whole document is covered.
 
-> Voice playback uses Groq's Orpheus text-to-speech when its terms have been accepted in the Groq console
-> (https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english); until then MindAI uses the browser's built-in voices.
+## Running locally
 
-> Note: MindAI is a single-user local app. There is no login; all documents are shared by everyone who can reach the server.
+You need Python 3.13, Node.js 18 or newer, and a Groq API key (https://console.groq.com/keys).
 
-## 🏗️ Tech Stack
-
-### Backend
-- **FastAPI** - Modern Python web framework
-- **ChromaDB** - Vector database for RAG
-- **Groq** (`openai/gpt-oss-120b`, configurable via `GROQ_MODEL`) - Large language model
-- **SQLAlchemy** - SQL toolkit and ORM
-- **Sentence Transformers** - Document embeddings
-
-### Frontend
-- **React 19** - UI library
-- **TypeScript** - Type safety
-- **Vite** - Build tool
-- **Axios** - HTTP client
-- **Tailwind CSS** - Styling
-- **Lucide Icons** - Beautiful icons
-
-## 📋 Prerequisites
-
-- **Python 3.13**
-- **Node.js 18+**
-- **Groq API Key** ([Get one here](https://console.groq.com/keys))
-
-## 🚀 Quick Start
-
-### 1. Clone the Repository
+**Backend**
 
 ```bash
-git clone <your-repo-url>
-cd MindAI
-```
-
-### 2. Backend Setup
-
-```bash
-# Navigate to backend directory
 cd backend
-
-# Create virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# Linux/Mac:
-source venv/bin/activate
-
-# Install dependencies
+venv\Scripts\activate          # on Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
-
-# Create .env file
-cp .env.example .env
-
-# Edit .env and add your Groq API key
-# GROQ_API_KEY=your_api_key_here
-
-# Run the backend server
+copy .env.example .env         # on Linux/macOS: cp .env.example .env
+# put your GROQ_API_KEY in .env
 uvicorn main:app --reload
 ```
 
-Backend will run on **http://localhost:8000**
+The API runs on http://localhost:8000 and its documentation is at http://localhost:8000/docs.
 
-### 3. Frontend Setup
-
-Open a new terminal:
+**Frontend** (in a second terminal)
 
 ```bash
-# Navigate to frontend directory
 cd frontend
-
-# Install dependencies
 npm install
-
-# Run the development server
 npm run dev
 ```
 
-Frontend will run on **http://localhost:5173**
+Open http://localhost:5173.
 
-### 4. Open the Application
+On Windows, `setup.ps1` does the backend and frontend installation in one go.
 
-Navigate to **http://localhost:5173** in your browser.
+### Settings (`backend/.env`)
 
-## 📖 Usage
+| Variable | Purpose |
+|---|---|
+| `GROQ_API_KEY` | Required. Key for the Groq API. |
+| `GROQ_MODEL` | Model to use (default `openai/gpt-oss-120b`). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Email for verification and password-reset codes. Without them the codes are printed in the backend console. |
+| `GOOGLE_CLIENT_IDS` | Google sign-in (see `docs/AUTH_SETUP.md`). |
+| `DATABASE_URL`, `UPLOAD_DIR`, `CHROMA_PERSIST_DIR` | Where data is stored (defaults are inside `backend/`). |
 
-1. **Upload Documents** - Add PDFs, DOCX, PPTX, Markdown, or text files
-2. **Chat** - Ask questions about your documents (powered by RAG)
-3. **Generate Study Materials**:
-   - Create flashcards for memorization
-   - Generate quizzes to test knowledge
-   - Build study plans for structured learning
-   - Create exam papers
-   - Visualize concepts with mind maps
+## Studying with friends
 
-## 🔧 API Documentation
+The frontend dev server forwards API and WebSocket requests to the backend, so friends only need one address.
 
-Once the backend is running, visit:
-- **API Docs**: http://localhost:8000/docs
-- **Alternative Docs**: http://localhost:8000/redoc
+- **Same Wi-Fi:** open a study room and use *Invite classmates*. The link uses your computer's network address.
+  If friends can't connect, allow Node.js through Windows Firewall.
+- **Elsewhere:** expose the frontend with a tunnel (`cloudflared tunnel --url http://localhost:5173`) and share
+  `https://<tunnel-address>/join/<code>`.
 
-## 🗂️ Project Structure
+The Android app and hosting are described in `docs/MOBILE.md`.
+
+## Project structure
 
 ```
 MindAI/
 ├── backend/
-│   ├── main.py                 # FastAPI app entry point
-│   ├── config.py               # Configuration settings
-│   ├── database.py             # Database setup
-│   ├── models.py               # SQLAlchemy models
-│   ├── schemas.py              # Pydantic schemas
-│   ├── routers/
-│   │   ├── documents.py        # Document management
-│   │   ├── chat.py             # Chat endpoints
-│   │   └── ai_features.py      # AI feature endpoints
-│   ├── services/
-│   │   ├── document_service.py # Document processing
-│   │   ├── rag_service.py      # RAG implementation
-│   │   └── groq_service.py     # Groq LLM integration
-│   └── requirements.txt        # Python dependencies
-│
+│   ├── main.py              FastAPI app and startup tasks
+│   ├── config.py            settings from .env
+│   ├── models.py            database tables (SQLAlchemy)
+│   ├── schemas.py           request/response models (Pydantic)
+│   ├── routers/             API endpoints (auth, documents, chat, assessment, rooms, ...)
+│   └── services/
+│       ├── rag_service.py       chunking, embeddings and vector search
+│       ├── groq_service.py      prompts and calls to the language model
+│       ├── document_service.py  text extraction and collections
+│       ├── assessment/          quiz and exam generation, validation and marking
+│       └── ...                  auth, email, rooms, voice, lecture import
 ├── frontend/
-│   ├── src/
-│   │   ├── components/         # React components
-│   │   ├── services/
-│   │   │   └── api.ts          # API client
-│   │   ├── types.ts            # TypeScript types
-│   │   ├── App.tsx             # Main app component
-│   │   └── index.tsx           # Entry point
-│   ├── index.html              # HTML template
-│   ├── package.json            # Node dependencies
-│   └── vite.config.ts          # Vite configuration
-│
-└── README.md                   # This file
+│   ├── src/components/      screens and UI components
+│   ├── src/services/api.ts  API client
+│   └── android/             Capacitor Android project
+└── docs/                    sign-in and mobile setup
 ```
-
-## 🔑 Environment Variables
-
-### Backend (.env)
-
-```env
-GROQ_API_KEY=your_groq_api_key
-DATABASE_URL=sqlite:///./mindai.db
-UPLOAD_DIR=./uploads
-CHROMA_PERSIST_DIR=./chroma_db
-```
-
-## 🧪 RAG Architecture
-
-MindAI uses **Retrieval Augmented Generation** for accurate document-based Q&A:
-
-1. **Document Upload** → Text extraction from PDFs, DOCX, PPTX
-2. **Chunking** → Split into 500-character chunks with 50-character overlap
-3. **Embedding** → Generate vectors using `all-MiniLM-L6-v2`
-4. **Storage** → Store in ChromaDB vector database
-5. **Query** → Generate query embeddings
-6. **Retrieval** → Find top K most relevant chunks (semantic search)
-7. **Generation** → Feed context to the Groq LLM for response
-
-## 🛠️ Development
-
-### Backend Development
-
-```bash
-cd backend
-uvicorn main:app --reload --log-level debug
-```
-
-### Frontend Development
-
-```bash
-cd frontend
-npm run dev
-```
-
-### Build for Production
-
-```bash
-# Frontend
-cd frontend
-npm run build
-
-# Backend
-cd backend
-pip install gunicorn
-gunicorn main:app --workers 4 --worker-class uvicorn.workers.UvicornWorker
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 🙏 Acknowledgements
-
-- **Groq** for fast LLM inference
-- **ChromaDB** for vector storage
-- **FastAPI** for the amazing framework
-- **React** community for excellent tooling
-
----
-
-**Built with ❤️ for students worldwide**

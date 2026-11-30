@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Info, MessageSquareText, GraduationCap, FileSignature, Layers, Users, Headphones, Share2, BookOpen,
-  Sparkles, Code2, Server, Brain, Smartphone, Database, Heart,
+  Code2, Server, Brain, Smartphone, Database, Heart,
 } from 'lucide-react';
 import { PageHeader, Reveal } from '../motion';
 import { Logo } from './Logo';
@@ -15,11 +15,11 @@ const TEAM = [
 
 const FEATURES = [
   { icon: MessageSquareText, title: 'AI Chat with sources', text: 'Ask anything about your notes and get answers that cite the exact page.' },
-  { icon: GraduationCap, title: 'Quiz Generator', text: 'Eight question types, adaptive practice, timed tests and smart retakes.' },
+  { icon: GraduationCap, title: 'Quiz Generator', text: 'Eight question types, timed tests, and retakes of the questions you got wrong.' },
   { icon: FileSignature, title: 'Exam Papers', text: 'University-style papers with sections, mark schemes and AI marking.' },
   { icon: Layers, title: 'Flashcards', text: 'Spaced repetition that schedules each card right before you forget it.' },
   { icon: Users, title: 'Study Rooms', text: 'Study live with classmates: shared documents, chat, quiz battles.' },
-  { icon: Headphones, title: 'Audio Overviews', text: 'Turn a chapter into a podcast you can listen to on the go.' },
+  { icon: Headphones, title: 'Audio Overviews', text: 'Listen to a short podcast-style summary of a chapter.' },
   { icon: Share2, title: 'Concept Graph & Mind Maps', text: 'See how the ideas across all your documents connect.' },
   { icon: BookOpen, title: 'Smart Reader', text: 'Read, highlight and ask about any passage in place.' },
 ];
@@ -56,8 +56,8 @@ export const About: React.FC = () => (
   <div className="max-w-6xl mx-auto p-5 md:p-10 pb-20 space-y-14">
     <PageHeader
       eyebrow="About MindAI"
-      title="Study smarter with an AI that knows your notes"
-      accent={['smarter']}
+      title="A study assistant that works from your own notes"
+      accent={['your own notes']}
       tone="text-primary-600"
       icon={<Info className="w-4 h-4 text-primary-600" />}
       subtitle="MindAI turns your documents, lectures and slides into a personal study companion: cited answers, quizzes, exam papers, flashcards and live study rooms - all grounded in your own material."
@@ -66,7 +66,6 @@ export const About: React.FC = () => (
     {/* What it does */}
     <section>
       <Reveal className="flex items-center gap-2 mb-5">
-        <Sparkles className="w-4 h-4 text-amber-500" />
         <h2 className="text-sm font-bold uppercase tracking-[0.16em] text-slate-500">What MindAI does</h2>
       </Reveal>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

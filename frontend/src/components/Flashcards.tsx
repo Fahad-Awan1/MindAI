@@ -290,7 +290,7 @@ export const Flashcards: React.FC<FlashcardsProps> = ({ documents, initialSetId,
                tone="text-amber-600"
                title="Flashcards"
                accent={['Flashcards']}
-               subtitle="Master concepts through spaced repetition. MindAI schedules each card for review right before you'd forget it."
+               subtitle="Cards are scheduled with spaced repetition (SM-2): the ones you find hard come back sooner, the easy ones later."
              />
 
             {/* Daily review across all decks */}
@@ -386,7 +386,7 @@ export const Flashcards: React.FC<FlashcardsProps> = ({ documents, initialSetId,
       )}
 
       {isGenerating && (
-        <AiThinking title="Generating Deck..." subtitle="Identifying key concepts and definitions." color="#f59e0b" steps={['Reading your document', 'Picking key terms', 'Writing the cards']} />
+        <AiThinking title="Making your flashcards" subtitle="Picking out key terms and definitions." color="#f59e0b" steps={['Reading your document', 'Picking key terms', 'Writing the cards']} />
       )}
 
       {/* Saving the final ratings */}

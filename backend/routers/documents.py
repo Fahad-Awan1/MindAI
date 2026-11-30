@@ -58,18 +58,8 @@ async def upload_document(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """
-    Upload and process a document.
-
-    Flow:
-    1. Identify file type (PDF, DOCX, TXT, etc.) and reject unsupported files.
-    2. Read file content from the upload stream.
-    3. Process content using `process_document` (extract text, save local copy).
-    4. Create a database record for the document.
-    5. Add the document to the RAG vector database.
-    6. Generate a summary using the LLM.
-    7. Return the document metadata and content to the client.
-    """
+    """Upload a PDF/DOCX/PPTX/TXT/MD file: extract its text, save it, index it for search
+    (labelled by page/slide/section for citations) and write a short summary."""
     filename = file.filename or ""
     extension = os.path.splitext(filename.lower())[1]
     file_type = SUPPORTED_TYPES.get(extension)

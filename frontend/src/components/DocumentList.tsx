@@ -164,16 +164,16 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
       {/* Header Section */}
       <PageHeader
         className="mb-10"
-        eyebrow="Your knowledge hub"
+        eyebrow="Documents"
         tone="text-indigo-600"
         title="Your Library"
         accent={['Library']}
-        subtitle="Upload materials to unlock AI insights: chat, quizzes, flashcards and more."
+        subtitle="Upload your lecture slides, PDFs and notes. Open a file to chat with it, or use it in any of the study tools."
         actions={
-          <Tooltip content="Total documents available for analysis" position="left">
+          <Tooltip content="Files in your library" position="left">
             <div className="flex items-center gap-2 bg-white/80 backdrop-blur border border-slate-200 px-4 py-2 rounded-full shadow-sm cursor-default">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-              <span className="text-sm font-bold text-slate-600"><CountUp value={documents.length} /> Documents Synced</span>
+              <span className="text-sm font-bold text-slate-600"><CountUp value={documents.length} /> {documents.length === 1 ? 'document' : 'documents'}</span>
             </div>
           </Tooltip>
         }
@@ -354,7 +354,7 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
                 
                 <div className="flex-1 relative z-10">
                     <p className="text-sm text-slate-500 leading-relaxed line-clamp-3">
-                        {doc.summary || doc.content?.slice(0, 150) || "Ready for AI analysis..."}
+                        {doc.summary || doc.content?.slice(0, 150) || "No preview available."}
                     </p>
                 </div>
                 

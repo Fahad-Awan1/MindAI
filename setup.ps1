@@ -21,7 +21,7 @@ Push-Location frontend
 npm install
 Pop-Location
 
-Write-Host "`n✓ Setup completed successfully!" -ForegroundColor Green
+Write-Host "`nSetup completed successfully!" -ForegroundColor Green
 Write-Host "`nNext steps:" -ForegroundColor Cyan
 Write-Host "1. Edit backend\.env and add your GROQ_API_KEY"
 Write-Host "2. Start the backend:  cd backend; .\venv\Scripts\python.exe -m uvicorn main:app --reload"

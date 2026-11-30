@@ -83,9 +83,9 @@ export const StudyPlanner: React.FC<StudyPlannerProps> = ({ documents, initialSe
                glow="bg-violet-400"
                eyebrow="Plan ahead"
                tone="text-violet-600"
-               title="AI Study Planner"
+               title="Study Planner"
                accent={['Planner']}
-               subtitle="Beat procrastination. Get a personalized study schedule tailored to your document."
+               subtitle="Splits a document into a day-by-day plan with tasks and time estimates."
              />
             
             <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 relative overflow-hidden text-left tool-card spotlight">
@@ -149,7 +149,7 @@ export const StudyPlanner: React.FC<StudyPlannerProps> = ({ documents, initialSe
       )}
 
       {isGenerating && (
-        <AiThinking title="Planning Schedule..." subtitle="Organizing topics into manageable tasks." color="#8b5cf6" steps={['Reading your document', 'Splitting it into topics', 'Scheduling your days']} />
+        <AiThinking title="Making your plan" subtitle="Splitting the topics across the days you chose." color="#8b5cf6" steps={['Reading your document', 'Splitting it into topics', 'Scheduling your days']} />
       )}
 
       {plan.length > 0 && (

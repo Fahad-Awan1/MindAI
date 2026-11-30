@@ -156,15 +156,7 @@ def _convert_history(history: List[Dict]) -> List[Dict]:
 
 
 async def generate_summary(content: str) -> str:
-    """
-    Generate a concise summary of the provided text content.
-
-    Flow:
-    1. Truncate content to 10k chars to fit context window.
-    2. Construct a prompt asking for a 3-paragraph summary.
-    3. Call Groq API with the system and user messages.
-    4. Return the generated summary text.
-    """
+    """Short (max 3 paragraph) summary of a document, shown on its card in the library."""
     content = _content(content)
     if not content.strip():
         return "No text could be extracted from this document, so a summary is not available."
@@ -211,15 +203,8 @@ def build_document_messages(
     message: str,
     rag_context: str = ""
 ) -> List[Dict]:
-    """
-    Build the Groq messages for chatting with a single document.
-
-    Flow:
-    1. Construct system message defining the assistant's persona.
-    2. Append RAG context (or truncated content) to the system message.
-    3. Convert chat history to the format expected by Groq API.
-    4. Append the new user message.
-    """
+    """Prompt for chatting with one document: retrieved sources (or the document text when
+    nothing was retrieved), the recent chat history and the new question."""
     system_message = f"""You are MindAI, an intelligent student assistant.
 Answer the user's questions based on the provided document and context.
 If the answer is not in the document or context, politely say so.
@@ -280,14 +265,7 @@ async def chat_with_knowledge_base(
 
 
 async def generate_flashcards(content: str, count: int = 10) -> List[Flashcard]:
-    """
-    Generate study flashcards from document content.
-
-    Flow:
-    1. Construct a prompt requesting JSON output.
-    2. Call Groq API in JSON mode.
-    3. Parse the JSON response into a list of Flashcard objects.
-    """
+    """Flashcards (front/back) from a document, requested from the model in JSON mode."""
     prompt = f"""Create {count} high-quality study flashcards from this document. The front should be a concept or question, and the back should be the definition or answer.
 
 Return a JSON object of the form {{"flashcards": [{{"front": "...", "back": "..."}}]}}.

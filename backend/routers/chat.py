@@ -112,15 +112,8 @@ async def chat_document(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """
-    Chat with a specific document using RAG (Retrieval Augmented Generation).
-
-    Flow:
-    1. Retrieve the document metadata from the database.
-    2. Retrieve numbered source passages from the vector store (`rag_service`).
-    3. Send the user query, history and sources to the LLM, which cites them as [n].
-    4. Save the exchange to the database and return the model's response.
-    """
+    """Answer a question about one document. The closest chunks from the vector store are sent
+    to the LLM as numbered sources, so the reply can cite them as [1], [2]..."""
     document = get_chat_document(db, user, request.document_id)
     sources = await find_sources(request.message, [document.id])
 

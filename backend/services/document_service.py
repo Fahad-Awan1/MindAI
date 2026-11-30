@@ -94,17 +94,8 @@ def extract_text_from_pptx(file_data: bytes) -> str:
 
 
 def process_document(file_content: bytes, file_type: str) -> tuple[str, Optional[str]]:
-    """
-    Process document content based on file type.
-
-    Flow:
-    1. Check file type (text, pdf, docx, etc.).
-    2. For text/md: Decode directly.
-    3. For binary (pdf, docx, pptx):
-       - Extract text using specific libraries (PyPDF2, python-docx, python-pptx).
-       - Save the binary file to disk (`save_binary_file`).
-    4. Return tuple of (extracted_text, file_path).
-    """
+    """Extract the text of an uploaded file. Binary files (PDF, DOCX, PPTX) are also saved to disk;
+    returns (text, file_path)."""
     if file_type in ['text', 'markdown']:
         # Text files - decode directly (utf-8-sig strips a BOM if present)
         try:

@@ -315,7 +315,7 @@ export const AudioOverview: React.FC<AudioOverviewProps> = ({ documents, initial
           tone="text-rose-500"
           title="Audio Overview"
           accent={['Overview']}
-          subtitle="Turn any document into a short podcast. Two hosts, Alex and Sam, talk you through the key ideas, perfect for revising on the go."
+          subtitle="A short two-person podcast about a document. Alex and Sam go through the key ideas so you can revise by listening."
         />
 
         <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 relative overflow-hidden text-left tool-card spotlight">

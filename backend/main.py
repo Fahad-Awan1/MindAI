@@ -19,13 +19,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Execute startup tasks.
-
-    Flow:
-    1. Initialize the database tables using init_db().
-    2. Print status messages to the console.
-    """
+    """Startup: create the tables, import old quizzes into the question bank, re-index outdated documents."""
     init_db()
     print("[OK] Database initialized")
     # Existing quizzes, exams and attempts go into the question bank once (skipped when already imported)
