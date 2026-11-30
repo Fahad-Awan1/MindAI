@@ -7,7 +7,7 @@ export interface DocumentFile {
     data: string;
     mime_type: string;
   };
-  type: 'text' | 'markdown' | 'pdf' | 'docx' | 'pptx' | 'lecture' | 'web';
+  type: 'text' | 'markdown' | 'pdf' | 'docx' | 'pptx' | 'lecture' | 'web' | 'collection';
   created_at: number;
   summary?: string;
 }

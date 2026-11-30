@@ -9,6 +9,7 @@ Each passage shown to the model gets a short tag ("S3"); the model cites the tag
 resolves it to the real document/location, so citations can't be invented.
 """
 import math
+import random
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -146,6 +147,9 @@ def sample_batches(
         fallback = [Passage(d.id, d.title, "", (d.content or "")[:BATCH_CONTEXT_CHARS]) for d in documents if (d.content or "").strip()]
         return [_batch_from(fallback[i % len(fallback):i % len(fallback) + 1]) for i in range(n_batches)] if fallback else []
 
+    if len(per_doc) > n_batches:
+        return _mixed_batches(per_doc, n_batches, salt)
+
     # Split batches across documents in proportion to their length (at least one each when possible)
     sizes = {k: sum(len(p.text) for p in v) for k, v in per_doc.items()}
     total = sum(sizes.values()) or 1
@@ -164,6 +168,27 @@ def sample_batches(
     # Interleave so a short quiz from several documents still mixes them
     return [_batch_from(w) for w in windows[:n_batches]] if len(windows) >= n_batches else \
         [_batch_from(windows[i % len(windows)]) for i in range(n_batches)]
+
+
+def _mixed_batches(per_doc: Dict[str, List[Passage]], n_batches: int, salt: int) -> List[Batch]:
+    """
+    More documents than batches (e.g. a 10-question quiz from 20 lectures): every batch mixes
+    excerpts from several documents, so every document is represented instead of only the first few.
+    """
+    rng = random.Random(salt)
+    doc_ids = list(per_doc)
+    if salt:
+        k = salt % len(doc_ids)
+        doc_ids = doc_ids[k:] + doc_ids[:k]
+    batches = []
+    for group in (doc_ids[i::n_batches] for i in range(n_batches)):
+        share = max(250, BATCH_CONTEXT_CHARS // len(group))
+        window = []
+        for doc_id in group:
+            p = rng.choice(per_doc[doc_id])
+            window.append(Passage(p.document_id, p.document_title, p.location, p.text[:share]))
+        batches.append(_batch_from(window))
+    return batches
 
 
 def passage_batch(source: Optional[Dict], fallback: Optional[Batch] = None) -> Optional[Batch]:

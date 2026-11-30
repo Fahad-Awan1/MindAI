@@ -20,6 +20,7 @@ from services.groq_service import (
     suggest_concepts,
 )
 from services.rag_service import rag_service
+from services.document_service import fit_content
 from services.streaming import stream_answer, streaming_response
 from services.auth_service import get_current_user, get_user_document
 from services.study_service import create_study_set, record_activity, to_response
@@ -44,7 +45,7 @@ def get_document(db: Session, user: User, document_id: str) -> Document:
 async def document_context(document: Document, query: str) -> str:
     """Relevant passages for `query`, falling back to the start of the document."""
     context = await run_in_threadpool(rag_service.get_context, query, [document.id])
-    return context or (document.content or "")[:8000]
+    return context or fit_content(document.content, 8000)
 
 
 @router.post("/explain/stream")

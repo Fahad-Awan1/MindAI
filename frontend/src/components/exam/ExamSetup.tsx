@@ -6,6 +6,9 @@ import { BlueprintSection, BloomPreset, DifficultySetting, GenerationEvent, Ques
 import { TypeBadge } from '../quiz/bits';
 import { LogoMark } from '../Logo';
 
+/** Most source documents one quiz/exam can be generated from (matches the backend limit) */
+const MAX_SOURCE_DOCS = 20;
+
 const KIND_INFO: Record<BlueprintSection['kind'], { label: string; marks: number; minutesPerMark: number; tone: string }> = {
   objective: { label: 'Objective (MCQ)', marks: 1, minutesPerMark: 1.2, tone: 'bg-sky-500' },
   short: { label: 'Short answer', marks: 4, minutesPerMark: 1.8, tone: 'bg-violet-500' },
@@ -75,7 +78,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ documents, primaryDocId, o
     setSections(prev => prev.map((s, j) => (j === i ? { ...s, ...patch } : s)));
 
   const toggleDoc = (id: string) => setDocIds(prev => {
-    const next = prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= 5 ? prev : [...prev, id];
+    const next = prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_SOURCE_DOCS ? prev : [...prev, id];
     if (next.length && next[0] !== prev[0]) onPrimaryDocChange(next[0]);
     return next.length ? next : prev;
   });

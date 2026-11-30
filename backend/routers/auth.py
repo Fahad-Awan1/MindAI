@@ -1,4 +1,5 @@
 import re
+import secrets
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -253,6 +254,12 @@ def google_sign_in(request: GoogleRequest, db: Session = Depends(get_db)):
         user = find_user(db, email)
         if user:
             # Same email as an existing account: Google has verified it, so link the two
+            if not user.email_verified:
+                # Nobody ever proved they own this inbox, so the existing password may belong to
+                # someone else who signed up with this email first. Make it unusable and sign out
+                # every session; the real owner can set a password later via "Forgot password".
+                user.password_hash = "!" + secrets.token_hex(16)
+                user.token_version = (user.token_version or 0) + 1
             user.google_sub = sub
             user.email_verified = True
             db.commit()

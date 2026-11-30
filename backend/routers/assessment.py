@@ -40,7 +40,7 @@ BloomSetting = Union[Literal["recall", "balanced", "higher"], Dict[str, float]]
 
 
 class QuizStreamRequest(BaseModel):
-    document_ids: List[str] = Field(min_length=1, max_length=5)
+    document_ids: List[str] = Field(min_length=1, max_length=20)
     count: int = Field(default=10, ge=1, le=30)
     types: List[QuizType] = Field(default_factory=lambda: ["mcq"], min_length=1)
     difficulty: Difficulty = "mixed"
@@ -61,7 +61,7 @@ class ExamSection(BaseModel):
 
 
 class ExamStreamRequest(BaseModel):
-    document_ids: List[str] = Field(min_length=1, max_length=5)
+    document_ids: List[str] = Field(min_length=1, max_length=20)
     sections: List[ExamSection] = Field(default_factory=list, max_length=4)
     # Simple mode (used when no sections are given)
     num_questions: int = Field(default=8, ge=1, le=30)
@@ -211,11 +211,17 @@ async def quiz_stream(request: QuizStreamRequest, user: User = Depends(get_curre
     async def events() -> AsyncIterator[str]:
         yield ndjson({"type": "plan", "total": request.count, "batches": -(-request.count // 5), "focus_topics": focus})
         questions: List[Dict] = []
-        async for event in generate_slots(documents, slots, avoid=avoid, focus_topics=focus or None, known_topics=known,
-                                          sections=request.sections or None, topics=(request.topics or focus) or None):
-            if event["type"] == "question":
-                questions.append(event["question"])
-            yield ndjson(event)
+        try:
+            async for event in generate_slots(documents, slots, avoid=avoid, focus_topics=focus or None, known_topics=known,
+                                              sections=request.sections or None, topics=(request.topics or focus) or None):
+                if event["type"] == "question":
+                    questions.append(event["question"])
+                yield ndjson(event)
+        except AIServiceError as e:
+            if not questions:
+                raise
+            # Keep what was already made instead of losing it (e.g. the daily AI limit was hit halfway)
+            yield ndjson({"type": "warning", "message": f"{e} The {len(questions)} questions made so far were saved."})
         config = {
             "schema": 2, "count": len(questions), "types": types, "difficulty": request.difficulty,
             "bloom": request.bloom, "document_ids": doc_ids, "focus_topics": focus,
@@ -253,10 +259,16 @@ async def exam_stream(request: ExamStreamRequest, user: User = Depends(get_curre
         total = sum(s["count"] for s in sections)
         yield ndjson({"type": "plan", "total": total, "sections": sections, "total_marks": planned_marks, "duration_minutes": duration})
         collected: List[Dict] = []
-        async for event in generate_exam(documents, sections, request.difficulty, request.bloom, avoid=avoid,
-                                         topics=request.topics or None, chapter_sections=request.chapters or None,
-                                         style_notes=request.style_notes, collected=collected):
-            yield ndjson(event)
+        try:
+            async for event in generate_exam(documents, sections, request.difficulty, request.bloom, avoid=avoid,
+                                             topics=request.topics or None, chapter_sections=request.chapters or None,
+                                             style_notes=request.style_notes, collected=collected):
+                yield ndjson(event)
+        except AIServiceError as e:
+            if not collected:
+                raise
+            # Keep the sections already written instead of losing the whole paper
+            yield ndjson({"type": "warning", "message": f"{e} The {len(collected)} questions made so far were saved."})
         exam = assemble_exam(title, sections, collected, request.difficulty, duration)
         config = {
             "schema": 2, "num_questions": len(collected), "difficulty": request.difficulty, "bloom": request.bloom,
@@ -453,6 +465,8 @@ def _breakdown(results: List[Dict], questions: Dict[str, Dict], key: str) -> Lis
 
 async def _grade_all(questions_by_id: Dict[str, Dict], responses: List[Dict]) -> List[Dict]:
     """Grade answers; free-text answers that need judgement go to the AI in one batch."""
+    # One answer per question (the last one sent), so repeating a correct answer can't inflate the score
+    responses = list({item["qid"]: item for item in responses}.values())
     results, ai_items = [], []
     for item in responses:
         q = questions_by_id.get(item["qid"])

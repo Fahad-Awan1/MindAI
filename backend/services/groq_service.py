@@ -2,6 +2,7 @@ from groq import AsyncGroq
 from typing import List, Dict, Optional, Any, AsyncIterator
 from config import get_settings
 from schemas import Flashcard, QuizQuestion, StudyTask, ExamPaper, ExamQuestion
+from services.document_service import fit_content
 import json
 import re
 
@@ -169,7 +170,7 @@ async def generate_summary(content: str) -> str:
         return "No text could be extracted from this document, so a summary is not available."
 
     try:
-        prompt = f"Please provide a concise summary (max 3 paragraphs) of this document. Focus on the key concepts and main arguments.\n\nDocument:\n{content[:10000]}"
+        prompt = f"Please provide a concise summary (max 3 paragraphs) of this document. Focus on the key concepts and main arguments.\n\nDocument:\n{fit_content(content, 10000)}"
 
         text = await _complete(
             messages=[
@@ -226,7 +227,7 @@ If the answer is not in the document or context, politely say so.
 {CITATION_INSTRUCTION if rag_context else ""}
 
 DOCUMENT CONTEXT:
-{rag_context if rag_context else _content(content)[:30000]}"""
+{rag_context if rag_context else fit_content(content, 30000)}"""
 
     messages = [{"role": "system", "content": system_message}]
     messages.extend(_convert_history(history))
@@ -292,7 +293,7 @@ async def generate_flashcards(content: str, count: int = 10) -> List[Flashcard]:
 Return a JSON object of the form {{"flashcards": [{{"front": "...", "back": "..."}}]}}.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -358,7 +359,7 @@ For each question, provide:
 Return a JSON object of the form {{"questions": [{{"question": "...", "options": ["...", "...", "...", "..."], "correct_answer_index": 0, "explanation": "...", "topic": "..."}}]}}.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -404,7 +405,7 @@ Break it down into logical sections. For each day, provide:
 Return a JSON object of the form {{"plan": [{{"day": 1, "topic": "...", "tasks": ["..."], "estimated_minutes": 60}}]}} with exactly {days} entries.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -492,7 +493,7 @@ async def generate_mind_map(content: str) -> str:
     prompt = f"""Create a mind map using Mermaid.js syntax that represents the key concepts and hierarchy of this document. Return ONLY the Mermaid code starting with 'mindmap'. Use indentation to show hierarchy, keep each node short, and do not use parentheses, brackets or quotes inside node text. Do not include markdown code blocks or explanations.
 
 Document:
-{_content(content)[:10000]}"""
+{fit_content(content, 10000)}"""
 
     text = await _complete(
         messages=[
@@ -531,7 +532,7 @@ Return a JSON object with:
 - questions (array of objects with: id (integer), question (string), marks (integer), type ('short' or 'long'), answer_key (string))
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -643,7 +644,7 @@ Use short names (1-5 words), ordered from most to least central.
 Return a JSON object of the form {{"concepts": ["...", "..."]}}.
 
 Document:
-{_content(content)[:12000]}"""
+{fit_content(content, 12000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are a helpful study assistant. Always respond with valid JSON."},
@@ -885,7 +886,7 @@ Return a JSON object of the form
 {{"title": "catchy episode title", "lines": [{{"speaker": "A", "text": "..."}}, {{"speaker": "B", "text": "..."}}]}}
 
 Document:
-{_content(content)[:12000]}"""
+{fit_content(content, 12000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are a skilled educational podcast writer. Always respond with valid JSON."},
@@ -936,7 +937,7 @@ Return a JSON object of the form
   "relations": [{{"source": "concept name", "target": "concept name", "label": "..."}}]}}
 
 Document:
-{_content(content)[:8000]}"""
+{fit_content(content, 8000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are an expert at building concept maps for learning. Always respond with valid JSON."},

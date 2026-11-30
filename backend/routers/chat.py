@@ -92,7 +92,10 @@ def get_chat_document(db: Session, user: User, document_id: Optional[str]) -> Do
 
 
 def all_document_ids(db: Session, user: User) -> List[str]:
-    ids = [doc_id for (doc_id,) in db.query(Document.id).filter(Document.user_id == user.id).all()]
+    rows = db.query(Document.id, Document.type).filter(Document.user_id == user.id).all()
+    # Collections repeat their source files' text; searching both would fill the answer's
+    # source slots with duplicates, so they're only searched when there's nothing else
+    ids = [doc_id for doc_id, doc_type in rows if doc_type != "collection"] or [doc_id for doc_id, _ in rows]
     if not ids:
         raise HTTPException(status_code=400, detail="No documents in knowledge base")
     return ids

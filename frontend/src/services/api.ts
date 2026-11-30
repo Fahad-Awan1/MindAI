@@ -74,6 +74,12 @@ export const documentsAPI = {
     return response.data;
   },
 
+  /** Combine several documents into one collection that every AI tool can use */
+  combine: async (documentIds: string[], title?: string): Promise<DocumentFile> => {
+    const response = await api.post('/api/documents/combine', { document_ids: documentIds, title: title || undefined });
+    return response.data;
+  },
+
   getAll: async (): Promise<DocumentFile[]> => {
     const response = await api.get('/api/documents');
     return response.data;

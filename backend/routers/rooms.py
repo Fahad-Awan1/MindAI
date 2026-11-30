@@ -45,6 +45,14 @@ class ShareDocumentRequest(BaseModel):
     document_id: str
 
 
+def _as_int(value, default: int) -> int:
+    """A number from a socket event; bad input becomes `default` instead of ending the connection."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def new_invite_code(db: Session) -> str:
     while True:
         code = "".join(secrets.choice(INVITE_ALPHABET) for _ in range(8))
@@ -412,7 +420,7 @@ async def room_socket(websocket: WebSocket, room_id: str, token: str = ""):
                     asyncio.create_task(run_ai_answer(room_id, question, user_name))
 
             elif kind == "quiz_start":
-                count = min(max(int(event.get("count") or 5), 3), 10)
+                count = min(max(_as_int(event.get("count"), 5), 3), 10)
                 db = SessionLocal()
                 try:
                     starter = db.query(User).filter(User.id == user_id).first()
@@ -435,7 +443,7 @@ async def room_socket(websocket: WebSocket, room_id: str, token: str = ""):
                     answering = db.query(User).filter(User.id == user_id).first()
                 finally:
                     db.close()
-                error = battle.submit(answering, int(event.get("index", -1)), int(event.get("option", -1)))
+                error = battle.submit(answering, _as_int(event.get("index"), -1), _as_int(event.get("option"), -1))
                 if error:
                     await manager.send(websocket, {"type": "quiz_error", "detail": error})
                 else:

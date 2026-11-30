@@ -206,6 +206,7 @@ def google_client_ids() -> list:
 
 def verify_google_token(id_token: str) -> dict:
     """The verified claims of a Google ID token (401 when it is invalid, expired or for another app)."""
+    from google.auth.exceptions import GoogleAuthError
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token as google_id_token
 
@@ -216,6 +217,9 @@ def verify_google_token(id_token: str) -> dict:
         claims = google_id_token.verify_oauth2_token(id_token, google_requests.Request(), audience=audiences)
     except ValueError:
         raise HTTPException(status_code=401, detail="Google sign-in failed. Please try again.")
+    except GoogleAuthError:
+        # e.g. Google's signing certificates couldn't be downloaded (network problem)
+        raise HTTPException(status_code=503, detail="Couldn't reach Google to check the sign-in. Please try again in a moment.")
     if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
         raise HTTPException(status_code=401, detail="Google sign-in failed. Please try again.")
     if not claims.get("email") or not claims.get("email_verified"):

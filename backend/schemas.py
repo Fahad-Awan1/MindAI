@@ -7,7 +7,7 @@ class DocumentBase(BaseModel):
     id: str
     title: str
     content: str = ""
-    type: Literal['text', 'markdown', 'pdf', 'docx', 'pptx', 'lecture', 'web']
+    type: Literal['text', 'markdown', 'pdf', 'docx', 'pptx', 'lecture', 'web', 'collection']
     created_at: int
     summary: Optional[str] = None
 
@@ -334,3 +334,9 @@ class ExamGradeResponse(BaseModel):
     score_pct: int
     questions: List[ExamQuestionGrade]
     overall_feedback: str
+
+
+class CombineDocumentsRequest(BaseModel):
+    """Combine several documents into one collection that every AI tool can use."""
+    document_ids: List[str] = Field(min_length=2, max_length=50)
+    title: Optional[str] = Field(default=None, max_length=120)

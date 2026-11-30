@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { DocumentFile } from '../types';
 import { Tooltip } from './Tooltip';
-import { FileText, Trash2, File, Presentation, Plus, FolderOpen, Clock, Loader2, Mic, Globe } from 'lucide-react';
+import { FileText, Trash2, File, Presentation, Plus, FolderOpen, Clock, Loader2, Mic, Globe, Layers, Check, X } from 'lucide-react';
 import { ImportPanel, isMediaFile } from './ImportPanel';
 import { importsAPI, getErrorMessage } from '../services/api';
 import { PageHeader, CountUp, Reveal } from '../motion';
@@ -10,7 +10,9 @@ import { scrollToElement } from '../motion/useLenis';
 
 interface DocumentListProps {
   documents: DocumentFile[];
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (file: File) => Promise<DocumentFile | undefined>;
+  /** Combine several documents into one collection (resolves with the new collection) */
+  onCombine: (ids: string[], title: string) => Promise<DocumentFile>;
   onDelete: (id: string) => void;
   onSelect: (doc: DocumentFile) => void;
   /** A lecture/link import finished: refresh the library */
@@ -18,12 +20,50 @@ interface DocumentListProps {
   onOpenDocument: (documentId: string) => void;
 }
 
+/** Most files one collection can be made from (matches the backend limit) */
+const MAX_COMBINE = 50;
+
 interface UploadingFile {
   key: number;
   file: File;
 }
 
-export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload, onDelete, onSelect, onImported, onOpenDocument }) => {
+export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload, onCombine, onDelete, onSelect, onImported, onOpenDocument }) => {
+  // Combine mode: pick several files (e.g. a semester's lectures) and turn them into one collection
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [collectionTitle, setCollectionTitle] = useState('');
+  const [combining, setCombining] = useState(false);
+  const [combineError, setCombineError] = useState<string | null>(null);
+  const [justUploaded, setJustUploaded] = useState(0);
+  const [created, setCreated] = useState<{ title: string; count: number } | null>(null);
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedIds([]);
+    setCollectionTitle('');
+    setCombineError(null);
+    setJustUploaded(0);
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_COMBINE ? prev : [...prev, id]);
+
+  const combineSelected = async () => {
+    if (selectedIds.length < 2 || combining) return;
+    setCombining(true);
+    setCombineError(null);
+    try {
+      const collection = await onCombine(selectedIds, collectionTitle.trim());
+      setCreated({ title: collection.title, count: selectedIds.length });
+      exitSelectMode();
+    } catch (err) {
+      setCombineError(getErrorMessage(err, 'Could not combine these files. Please try again.'));
+    } finally {
+      setCombining(false);
+    }
+  };
+
   const [dragActive, setDragActive] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([]);
   const nextKeyRef = useRef(0);
@@ -49,13 +89,26 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
         .then(() => setImportRefresh(n => n + 1))
         .catch(err => alert(`Could not import "${file.name}": ${getErrorMessage(err, 'Please try again.')}`));
     });
-    Array.from(files).filter(f => !isMediaFile(f.name)).forEach(file => {
+    const docFiles = Array.from(files).filter(f => !isMediaFile(f.name));
+    const uploads = docFiles.map(file => {
       const key = nextKeyRef.current++;
       setUploadingFiles(prev => [...prev, { key, file }]);
-      onUpload(file).finally(() => {
+      return onUpload(file).finally(() => {
         setUploadingFiles(prev => prev.filter(u => u.key !== key));
       });
     });
+    // Several files uploaded together: offer to combine them straight away
+    if (uploads.length >= 2) {
+      Promise.all(uploads).then(results => {
+        const ids = results.filter((d): d is DocumentFile => !!d).map(d => d.id);
+        if (ids.length >= 2) {
+          setCreated(null);
+          setSelectMode(true);
+          setSelectedIds(prev => [...prev, ...ids.filter(id => !prev.includes(id))].slice(0, MAX_COMBINE));
+          setJustUploaded(n => n + ids.length);
+        }
+      });
+    }
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -99,6 +152,7 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
     if (normalizedType === 'docx' || normalizedType === 'doc') return <Tooltip content="Word Document"><div className="bg-blue-50 p-2.5 rounded-xl border border-blue-100"><File className={`${iconProps} text-blue-500`} /></div></Tooltip>;
     if (normalizedType === 'lecture' || isMediaFile(`x.${normalizedType}`)) return <Tooltip content="Lecture notes"><div className="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><Mic className={`${iconProps} text-rose-500`} /></div></Tooltip>;
     if (normalizedType === 'web') return <Tooltip content="Web article"><div className="bg-sky-50 p-2.5 rounded-xl border border-sky-100"><Globe className={`${iconProps} text-sky-500`} /></div></Tooltip>;
+    if (normalizedType === 'collection') return <Tooltip content="Collection of several files"><div className="bg-violet-50 p-2.5 rounded-xl border border-violet-100"><Layers className={`${iconProps} text-violet-500`} /></div></Tooltip>;
     if (normalizedType === 'pptx' || normalizedType === 'ppt') return <Tooltip content="PowerPoint Presentation"><div className="bg-orange-50 p-2.5 rounded-xl border border-orange-100"><Presentation className={`${iconProps} text-orange-500`} /></div></Tooltip>;
     
     return <Tooltip content="Text File"><div className="bg-indigo-50 p-2.5 rounded-xl border border-indigo-100"><FileText className={`${iconProps} text-indigo-500`} /></div></Tooltip>;
@@ -175,6 +229,46 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
 
       <ImportPanel onImported={onImported} onOpenDocument={onOpenDocument} refreshKey={importRefresh} />
 
+      {/* Combine several files into one collection */}
+      {created && !selectMode && (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 animate-rise">
+          <Check className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+          <p className="flex-1 text-sm text-emerald-900">
+            <span className="font-bold">"{created.title}"</span> was created from {created.count} files. Choose it in Quiz, Exam Paper,
+            Flashcards, Study Plan, Mind Map or Chat to work with all of its files at once.
+          </p>
+          <button onClick={() => setCreated(null)} className="text-emerald-700 hover:text-emerald-900" aria-label="Dismiss"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {documents.length >= 2 && !selectMode && (
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-violet-100 bg-violet-50/60 px-5 py-4">
+          <div className="flex items-start gap-3">
+            <Layers className="w-5 h-5 text-violet-600 mt-0.5 shrink-0" />
+            <p className="text-sm text-slate-700">
+              <span className="font-bold text-slate-900">Studying from several files?</span> Combine lectures, slides or notes into one collection
+              and make a single quiz, exam paper or set of flashcards from all of them.
+            </p>
+          </div>
+          <button
+            onClick={() => { setCreated(null); setSelectMode(true); }}
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-violet-700 transition-colors"
+          >
+            <Layers className="w-4 h-4" /> Combine files
+          </button>
+        </div>
+      )}
+
+      {selectMode && (
+        <div className="mb-6 rounded-2xl border border-violet-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-sm text-slate-700">
+            {justUploaded
+              ? <><span className="font-bold text-slate-900">You uploaded {justUploaded} files.</span> Combine them to make one quiz, exam paper or flashcard deck from all of them - or change the selection below.</>
+              : <><span className="font-bold text-slate-900">Select the files to combine</span> by clicking them below.</>}
+          </p>
+        </div>
+      )}
+
       {/* Document Grid */}
       {(documents.length === 0 && uploadingFiles.length === 0) ? (
         <div className="text-center py-20 animate-rise">
@@ -220,19 +314,28 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
           {documents.map((doc, idx) => (
             <div 
                 key={doc.id} 
-                onClick={() => onSelect(doc)}
-                data-cursor="Chat"
-                className="spotlight lift group relative bg-white rounded-2xl p-1 border border-slate-100 shadow-sm hover:border-indigo-100 cursor-pointer h-[260px] flex flex-col"
+                onClick={() => selectMode ? toggleSelected(doc.id) : onSelect(doc)}
+                data-cursor={selectMode ? 'Select' : 'Chat'}
+                role={selectMode ? 'checkbox' : undefined}
+                aria-checked={selectMode ? selectedIds.includes(doc.id) : undefined}
+                className={`spotlight lift group relative bg-white rounded-2xl p-1 border shadow-sm cursor-pointer h-[260px] flex flex-col ${selectMode && selectedIds.includes(doc.id) ? 'border-violet-500 ring-2 ring-violet-300' : 'border-slate-100 hover:border-indigo-100'}`}
                 style={{ animation: `rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) ${Math.min(idx, 12) * 0.06}s backwards` }}
             >
               <div className="h-full w-full bg-white/60 rounded-xl p-5 flex flex-col relative overflow-hidden transition-colors">
                 <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full bg-gradient-to-br from-indigo-100 to-fuchsia-100 opacity-0 scale-50 group-hover:opacity-70 group-hover:scale-100 transition-all duration-700 ease-out-expo pointer-events-none"></div>
+                {!selectMode && (
                 <Tooltip content="Click to chat with this document" position="top" className="absolute inset-0 w-full h-full z-0" delay={800}>
                     <div className="w-full h-full"></div>
                 </Tooltip>
+                )}
                 
                 <div className="flex justify-between items-start mb-4 relative z-10">
                    <div className="transition-transform duration-700 ease-out-expo group-hover:-rotate-6 group-hover:scale-110">{getFileIcon(doc.type)}</div>
+                   {selectMode ? (
+                    <span className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors ${selectedIds.includes(doc.id) ? 'bg-violet-600 border-violet-600 text-white' : 'border-slate-300 bg-white'}`}>
+                      {selectedIds.includes(doc.id) && <Check className="w-4 h-4 stroke-[3px]" />}
+                    </span>
+                   ) : (
                    <Tooltip content="Delete document" position="left">
                     <button 
                         onClick={(e) => { e.stopPropagation(); handleDelete(doc); }}
@@ -242,6 +345,7 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
                         <Trash2 className="w-4 h-4" />
                     </button>
                    </Tooltip>
+                   )}
                 </div>
                 
                 <h3 className="font-bold text-lg text-slate-800 mb-2 line-clamp-2 leading-tight group-hover:text-indigo-600 transition-colors relative z-10">
@@ -266,6 +370,43 @@ export const DocumentList: React.FC<DocumentListProps> = ({ documents, onUpload,
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {selectMode && (
+        <div className="fixed inset-x-0 bottom-16 md:bottom-0 z-40 px-4 pb-3 md:pb-6 pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-3xl rounded-2xl border border-violet-200 bg-white/95 backdrop-blur shadow-2xl shadow-violet-200/60 p-4">
+            <div className="flex flex-col md:flex-row md:items-center gap-3">
+              <span className="text-sm font-bold text-slate-800 shrink-0">
+                {selectedIds.length} selected
+                {selectedIds.length < 2 && <span className="font-medium text-slate-400"> - pick at least 2</span>}
+                {selectedIds.length >= MAX_COMBINE && <span className="font-medium text-slate-400"> (max {MAX_COMBINE})</span>}
+              </span>
+              <input
+                type="text"
+                value={collectionTitle}
+                onChange={e => setCollectionTitle(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') combineSelected(); }}
+                maxLength={120}
+                placeholder="Name it, e.g. Physics - full semester"
+                className="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300"
+                disabled={combining}
+              />
+              <div className="flex gap-2 shrink-0">
+                <button onClick={exitSelectMode} disabled={combining} className="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">
+                  Cancel
+                </button>
+                <button
+                  onClick={combineSelected}
+                  disabled={selectedIds.length < 2 || combining}
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {combining ? <><Loader2 className="w-4 h-4 animate-spin" /> Combining...</> : <><Layers className="w-4 h-4" /> Combine {selectedIds.length >= 2 ? selectedIds.length : ''} files</>}
+                </button>
+              </div>
+            </div>
+            {combineError && <p className="mt-2 text-sm text-rose-600">{combineError}</p>}
+          </div>
         </div>
       )}
     </div>
