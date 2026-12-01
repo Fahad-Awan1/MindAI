@@ -339,6 +339,14 @@ def _part_name(part: str) -> str:
     return first_line.split(" · ")[0].strip()
 
 
+def collection_source_names(content: Optional[str]) -> list:
+    """Names of the files in a collection (empty for an ordinary document)."""
+    content = content or ""
+    if not content.startswith(COLLECTION_SOURCE_MARK):
+        return []
+    return list(dict.fromkeys(_part_name(p) for p in _collection_parts(content)))
+
+
 def _sample(text: str, budget: int, windows: int = 3) -> str:
     """At most ~`budget` characters of `text`: its start (heading + overview) and evenly spread excerpts."""
     if len(text) <= budget:

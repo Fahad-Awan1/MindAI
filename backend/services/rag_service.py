@@ -10,7 +10,7 @@ import threading
 settings = get_settings()
 
 # Bump when the chunk format changes; older documents are re-indexed automatically
-CHUNK_VERSION = 2
+CHUNK_VERSION = 3
 
 
 class RAGService:
@@ -74,6 +74,7 @@ class RAGService:
 
         chunks: List[str] = []
         chunk_metadata: List[Dict] = []
+        is_collection = (metadata or {}).get("type") == "collection"
         for segment_index, (label, text) in enumerate(segments):
             for piece in self.text_splitter.split_text(text or ""):
                 if not piece.strip():
@@ -84,6 +85,8 @@ class RAGService:
                     "chunk_index": len(chunks),
                     "segment_index": segment_index,
                     "location": label or "",
+                    # In a collection every label starts with its file's name ("Lecture 3.pptx · Slide 4")
+                    "source": (label or "").split(" · ")[0] if is_collection else "",
                     "chunk_version": CHUNK_VERSION,
                 })
                 chunks.append(piece)
@@ -204,6 +207,50 @@ class RAGService:
                 "text": chunk["text"],
             })
         return sources
+
+
+def balanced_collection_sources(query: str, document_id: str, source_names: List[str]) -> List[Dict]:
+    """
+    Sources for a question about a collection, taken from every file in it.
+
+    A plain top-5 search can return passages from only one file (e.g. "summarise this" on a
+    collection of two lectures), so each file is searched on its own and the results are interleaved.
+    """
+    if not source_names:
+        return []
+    per_source = max(1, min(4, 10 // len(source_names)))
+    try:
+        rag_service._ensure_initialized()
+        embedding = rag_service.embedding_model.encode(query).tolist()
+    except Exception as e:
+        print(f"Error embedding query: {e}")
+        return []
+    per_file: List[List[Dict]] = []
+    for name in source_names:
+        try:
+            result = rag_service.collection.query(
+                query_embeddings=[embedding], n_results=per_source,
+                where={"$and": [{"document_id": document_id}, {"source": name}]},
+            )
+        except Exception as e:
+            print(f"Error searching collection source {name!r}: {e}")
+            continue
+        texts = (result.get("documents") or [[]])[0] or []
+        metas = (result.get("metadatas") or [[]])[0] or []
+        per_file.append([{"text": t, "metadata": metas[i] if i < len(metas) and metas[i] else {}} for i, t in enumerate(texts)])
+    sources = []
+    for rank in range(per_source):
+        for chunks in per_file:
+            if rank < len(chunks):
+                meta = chunks[rank]["metadata"]
+                sources.append({
+                    "n": len(sources) + 1,
+                    "document_id": meta.get("document_id", ""),
+                    "document_title": meta.get("title", ""),
+                    "location": meta.get("location", ""),
+                    "text": chunks[rank]["text"],
+                })
+    return sources
 
 
 def format_sources(sources: List[Dict], include_titles: bool = False) -> str:

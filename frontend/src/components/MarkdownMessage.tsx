@@ -14,7 +14,9 @@ const CITE_PREFIX = '#cite-';
 
 /** Normalize citation styles some models use (【1】, 【1†source】, [^1]) to [n]. */
 export const normalizeCitations = (text: string) =>
-  text.replace(/【\s*(\d+)[^】]*】/g, '[$1]').replace(/\[\^(\d+)\]/g, '[$1]');
+  text.replace(/【\s*(\d+)[^】]*】/g, '[$1]').replace(/\[\^(\d+)\]/g, '[$1]')
+    // Models sometimes put HTML line breaks in table cells; Markdown shows them as text, so use a separator
+    .replace(/\s*<br\s*\/?>\s*/gi, '; ');
 
 /** Turn [n] markers that match a source into links the renderer shows as citation badges. */
 const linkCitations = (text: string, sources: Source[]) => {

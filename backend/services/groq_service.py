@@ -2,7 +2,7 @@ from groq import AsyncGroq
 from typing import List, Dict, Optional, Any, AsyncIterator
 from config import get_settings
 from schemas import Flashcard, QuizQuestion, StudyTask, ExamPaper, ExamQuestion
-from services.document_service import fit_content
+from services.document_service import collection_source_names, fit_content
 import json
 import re
 
@@ -181,7 +181,8 @@ async def generate_summary(content: str) -> str:
 
 CHAT_TEMPERATURE = 0.7
 CHAT_MAX_TOKENS = 2048
-MARKDOWN_INSTRUCTION = "Format answers with Markdown (headings, bullet lists, bold key terms, tables) when it improves readability."
+MARKDOWN_INSTRUCTION = ("Format answers with Markdown (headings, bullet lists, bold key terms, tables) when it improves readability. "
+                        "Don't use HTML tags such as <br>; inside a table cell separate items with semicolons.")
 CITATION_INSTRUCTION = (
     "The context is split into numbered passages like [1], [2]. After each statement that uses a passage, "
     "cite it with its number in plain ASCII square brackets, e.g. [1] or [2][3] (not 【1】 or footnotes). "
@@ -205,9 +206,12 @@ def build_document_messages(
 ) -> List[Dict]:
     """Prompt for chatting with one document: retrieved sources (or the document text when
     nothing was retrieved), the recent chat history and the new question."""
+    files = collection_source_names(content)
+    collection_note = (f"\nThis document is a collection of {len(files)} files: {'; '.join(files[:30])}. "
+                       "When asked for a summary or overview, cover every file, not just the first one.") if len(files) > 1 else ""
     system_message = f"""You are MindAI, an intelligent student assistant.
 Answer the user's questions based on the provided document and context.
-If the answer is not in the document or context, politely say so.
+If the answer is not in the document or context, politely say so.{collection_note}
 {MARKDOWN_INSTRUCTION}
 {CITATION_INSTRUCTION if rag_context else ""}
 

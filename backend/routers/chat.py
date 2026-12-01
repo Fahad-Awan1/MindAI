@@ -8,7 +8,8 @@ import uuid
 from database import get_db, SessionLocal
 from models import Document, ChatMessage, User
 from schemas import ChatRequest, ChatResponse, ChatMessage as ChatMessageSchema
-from services.rag_service import rag_service, format_sources
+from services.rag_service import rag_service, format_sources, balanced_collection_sources
+from services.document_service import collection_source_names
 from services.groq_service import (
     chat_with_document,
     chat_with_knowledge_base,
@@ -101,6 +102,16 @@ def all_document_ids(db: Session, user: User) -> List[str]:
     return ids
 
 
+async def document_sources(query: str, document: Document) -> List[Dict]:
+    """Sources for a question about one document; collections get passages from every file in them."""
+    names = collection_source_names(document.content) if document.type == "collection" else []
+    if len(names) > 1:
+        sources = await run_in_threadpool(balanced_collection_sources, query, document.id, names)
+        if sources:
+            return sources
+    return await find_sources(query, [document.id])
+
+
 async def find_sources(query: str, document_ids: List[str]) -> List[Dict]:
     # Embedding is CPU-bound, run it off the event loop
     return await run_in_threadpool(rag_service.get_sources, query, document_ids)
@@ -115,7 +126,7 @@ async def chat_document(
     """Answer a question about one document. The closest chunks from the vector store are sent
     to the LLM as numbered sources, so the reply can cite them as [1], [2]..."""
     document = get_chat_document(db, user, request.document_id)
-    sources = await find_sources(request.message, [document.id])
+    sources = await document_sources(request.message, document)
 
     try:
         response_text = await chat_with_document(
@@ -182,7 +193,7 @@ async def chat_document_stream(
     {"type": "sources", "sources": [...]} first, then deltas, then done/error.
     """
     document = get_chat_document(db, user, request.document_id)
-    sources = await find_sources(request.message, [document.id])
+    sources = await document_sources(request.message, document)
     messages = with_persona(build_document_messages(request.history, document.content, request.message, format_sources(sources)), request.persona)
 
     return streaming_response(stream_answer(
