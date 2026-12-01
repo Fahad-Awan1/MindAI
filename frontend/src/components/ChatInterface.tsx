@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { DocumentFile, ChatMessage, Persona, Source } from '../types';
 import { Tooltip } from './Tooltip';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -66,6 +66,21 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
   const [showScrollButton, setShowScrollButton] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // The input area floats over the bottom of the messages; its real height decides how much
+  // space the message list leaves at the end, so the last reply (and its sources) is never hidden
+  const [composerHeight, setComposerHeight] = useState(224);
+  const composerObserver = useRef<ResizeObserver | null>(null);
+  // Callback ref: also works when the input area appears later (e.g. after the first document is added)
+  const composerRef = useCallback((el: HTMLDivElement | null) => {
+    composerObserver.current?.disconnect();
+    composerObserver.current = null;
+    if (!el) return;
+    setComposerHeight(el.offsetHeight);
+    if (typeof ResizeObserver !== 'undefined') {
+      composerObserver.current = new ResizeObserver(() => setComposerHeight(el.offsetHeight));
+      composerObserver.current.observe(el);
+    }
+  }, []);
   const abortRef = useRef<AbortController | null>(null);
   const isNearBottomRef = useRef(true);
 
@@ -345,7 +360,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="relative flex-1 overflow-y-auto p-4 md:p-8 pb-56 space-y-6"
+        className="relative flex-1 overflow-y-auto p-4 md:p-8 space-y-6"
+        style={{ paddingBottom: composerHeight + 24 }}
       >
         {messages.map((msg) => {
           const isStreaming = msg.id === streamingId;
@@ -439,7 +455,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
       {showScrollButton && (
         <button
             onClick={scrollToBottom}
-            className="absolute bottom-36 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 pl-3 pr-3.5 py-2 rounded-full bg-slate-900/90 backdrop-blur text-white text-xs font-bold shadow-xl animate-pop"
+            style={{ bottom: composerHeight + 8 }}
+            className="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 pl-3 pr-3.5 py-2 rounded-full bg-slate-900/90 backdrop-blur text-white text-xs font-bold shadow-xl animate-pop"
             aria-label="Scroll to latest"
         >
             <ArrowDown className="w-3.5 h-3.5" /> Latest
@@ -447,7 +464,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
       )}
 
       {/* Floating Input Area */}
-      <div className="absolute bottom-0 left-0 right-0 px-4 md:px-6 pb-3 pt-8 bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent z-20 pointer-events-none">
+      <div ref={composerRef} className="absolute bottom-0 left-0 right-0 px-4 md:px-6 pb-3 pt-8 bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent z-20 pointer-events-none">
         <div className="max-w-4xl mx-auto pointer-events-auto">
           {showStarters && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3 stagger">
