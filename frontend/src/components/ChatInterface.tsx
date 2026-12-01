@@ -28,6 +28,8 @@ interface ChatInterfaceProps {
   onConversationChange?: (conversation: ConversationItem | null) => void;
   /** A message was saved (the sidebar re-sorts chats by last activity) */
   onChatsChanged?: () => void;
+  /** Shown at the start of the header (e.g. the button that shows/hides the chats panel) */
+  headerStart?: React.ReactNode;
 }
 
 // Local-only messages (intro / errors) that must not be sent to the AI as history
@@ -43,7 +45,7 @@ const STARTERS = [
   { icon: HelpCircle, text: 'Ask me 3 questions to test my understanding' },
 ];
 
-export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initialDocId, onSelectDoc, onOpenInReader, initialInput, onInitialInputConsumed, conversationId, onConversationChange, onChatsChanged }) => {
+export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initialDocId, onSelectDoc, onOpenInReader, initialInput, onInitialInputConsumed, conversationId, onConversationChange, onChatsChanged, headerStart }) => {
   // The chat thread messages are saved in (null until the first message of a new chat)
   const conversationRef = useRef<string | null>(conversationId ?? null);
   // The document whose chat is on screen (null until the first load)
@@ -344,7 +346,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
 
       {/* Header - Flex Item, relative to stack properly */}
       <div className="z-20 px-4 md:px-6 py-4 bg-white/70 backdrop-blur-xl border-b border-slate-200/50 flex items-center justify-between shadow-sm flex-shrink-0 animate-slide-up">
-        <div className="flex items-center gap-4 overflow-hidden">
+        <div className="flex items-center gap-3 md:gap-4 overflow-hidden">
+            {headerStart}
             <Tooltip content={isAllDocs ? "Connected to all documents" : "Connected to single document"} position="bottom">
                 <div className={`relative w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg transition-all duration-700 ease-out-expo flex-shrink-0
                     ${isAllDocs ? 'bg-gradient-to-br from-fuchsia-600 to-purple-700 rotate-6' : 'bg-gradient-to-br from-blue-600 to-indigo-700'}`}>

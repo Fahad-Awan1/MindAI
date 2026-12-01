@@ -3,6 +3,7 @@ import { Sidebar, VIEW_LABELS } from './components/Sidebar';
 import { DocumentList } from './components/DocumentList';
 import { ProgressPage } from './components/ProgressPage';
 import { ChatInterface } from './components/ChatInterface';
+import { ChatsPanel } from './components/ChatsPanel';
 import { QuizGenerator } from './components/QuizGenerator';
 import { Flashcards } from './components/Flashcards';
 import { StudyPlanner } from './components/StudyPlanner';
@@ -10,7 +11,7 @@ import { ExamGenerator } from './components/ExamGenerator';
 import { Dashboard } from './components/Dashboard';
 import { DocumentFile, AppView, StudySetSummary, STUDY_SET_VIEW, ReaderFocus, Source, ConceptRequest } from './types';
 import { documentsAPI, chatAPI, getErrorMessage, ChatSidebarData, ConversationItem, ChatFolder } from './services/api';
-import { Menu, Loader2, X, Sparkles } from 'lucide-react';
+import { Menu, Loader2, X, Sparkles, PanelLeft } from 'lucide-react';
 import { useAuth, initials } from './auth/AuthContext';
 import { AuthPage } from './components/AuthPage';
 import { ProfileDialog } from './components/ProfileDialog';
@@ -80,6 +81,18 @@ const Workspace: React.FC = () => {
   const [chatSidebar, setChatSidebar] = useState<ChatSidebarData | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatSession, setChatSession] = useState(0);
+  // The chats panel inside the AI Chat screen: open by default on wide screens
+  const [chatsPanelOpen, setChatsPanelOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('mindai.chatsPanelOpen');
+      if (saved !== null && window.innerWidth >= 768) return saved === '1';
+    } catch { /* storage unavailable */ }
+    return window.innerWidth >= 768;
+  });
+  const setChatsPanel = (open: boolean) => {
+    setChatsPanelOpen(open);
+    try { if (window.innerWidth >= 768) window.localStorage.setItem('mindai.chatsPanelOpen', open ? '1' : '0'); } catch { /* not remembered */ }
+  };
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -308,8 +321,23 @@ const Workspace: React.FC = () => {
         );
       case AppView.CHAT:
         return (
+          <div className="relative flex h-full min-h-0">
+          <ChatsPanel open={chatsPanelOpen} onClose={() => setChatsPanel(false)} {...sidebarChats} />
+          <div className="flex-1 min-w-0 h-full">
           <ChatInterface
             key={chatSession}
+            headerStart={
+              <button
+                type="button"
+                onClick={() => setChatsPanel(!chatsPanelOpen)}
+                title={chatsPanelOpen ? 'Hide chats' : 'Show chats'}
+                aria-label={chatsPanelOpen ? 'Hide chats' : 'Show chats'}
+                aria-expanded={chatsPanelOpen}
+                className={`flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-colors ${chatsPanelOpen ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}
+              >
+                <PanelLeft className="w-5 h-5" />
+              </button>
+            }
             documents={documents}
             initialDocId={selectedDocId}
             conversationId={activeConversationId}
@@ -320,6 +348,8 @@ const Workspace: React.FC = () => {
             initialInput={chatPrompt}
             onInitialInputConsumed={() => setChatPrompt(null)}
           />
+          </div>
+          </div>
         );
       case AppView.QUIZ:
         return <QuizGenerator documents={documents} {...setProps} onOpenInReader={openInReader} />;
@@ -412,7 +442,6 @@ const Workspace: React.FC = () => {
         user={user}
         onOpenProfile={() => setShowProfile(true)}
         onLogout={logout}
-        chats={sidebarChats}
       />
 
       {/* Main Content */}

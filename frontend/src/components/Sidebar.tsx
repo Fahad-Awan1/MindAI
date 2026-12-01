@@ -6,7 +6,6 @@ import { initials } from '../auth/AuthContext';
 import { Logo, LogoMark } from './Logo';
 import { Tooltip } from './Tooltip';
 import { RollText } from '../motion';
-import { SidebarChats, SidebarChatsProps } from './SidebarChats';
 import {
   LayoutDashboard,
   TrendingUp,
@@ -39,8 +38,6 @@ interface SidebarProps {
   user: User | null;
   onOpenProfile: () => void;
   onLogout: () => void;
-  /** Chats and folders shown under the navigation (like ChatGPT / Claude) */
-  chats?: SidebarChatsProps;
 }
 
 type NavItem = { view: AppView; icon: React.ElementType; label: string; tip: string };
@@ -113,7 +110,7 @@ const writeJSON = (key: string, value: unknown) => {
   }
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, onClose, user, onOpenProfile, onLogout, chats }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, onClose, user, onOpenProfile, onLogout }) => {
   const listRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef(new Map<AppView, HTMLButtonElement>());
   const [pill, setPill] = useState<{ top: number; height: number } | null>(null);
@@ -169,17 +166,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
   const [installable, setInstallable] = useState(false);
   useEffect(() => watchInstallable(setInstallable), []);
   let itemIndex = 0;
-
-  // Chats and folders (hidden in the slim desktop rail)
-  const chatsBlock = chats ? (
-    <div className={`mb-3 pb-3 border-b border-white/[0.06] ${railHide}`}>
-      <SidebarChats
-        {...chats}
-        onOpen={c => { chats.onOpen(c); onClose(); }}
-        onNewChat={() => { chats.onNewChat(); onClose(); }}
-      />
-    </div>
-  ) : null;
 
   return (
     <>
@@ -241,8 +227,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
               const hasActive = section.items.some(i => i.view === currentView);
               return (
                 <React.Fragment key={section.title}>
-                {/* Chats and folders sit above the last section (About), which stays at the very bottom */}
-                {sectionIndex === NAV_SECTIONS.length - 1 && chatsBlock}
                 <div className={rail ? 'mb-4 md:mb-2' : 'mb-3'}>
                   {/* Section heading: folds the group (full sidebar) / a thin divider (rail) */}
                   <button
