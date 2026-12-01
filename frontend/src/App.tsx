@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { Sidebar, VIEW_LABELS } from './components/Sidebar';
 import { DocumentList } from './components/DocumentList';
+import { ProgressPage } from './components/ProgressPage';
+import { ChatHistory } from './components/ChatHistory';
 import { ChatInterface } from './components/ChatInterface';
 import { QuizGenerator } from './components/QuizGenerator';
 import { Flashcards } from './components/Flashcards';
@@ -289,6 +291,10 @@ const Workspace: React.FC = () => {
         return <Rooms myDocuments={documents} onOpenInReader={openInReader} inviteCode={pendingInvite} onInviteHandled={() => setPendingInvite(null)} />;
       case AppView.ABOUT:
         return <About />;
+      case AppView.PROGRESS:
+        return <ProgressPage onOpenSet={openStudySet} />;
+      case AppView.HISTORY:
+        return <ChatHistory onOpen={(id) => { setSelectedDocId(id); setCurrentView(AppView.CHAT); }} />;
       case AppView.AUDIO:
         return <AudioOverview documents={documents} {...setProps} />;
       case AppView.GRAPH:

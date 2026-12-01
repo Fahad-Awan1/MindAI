@@ -59,6 +59,19 @@ export const getErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 // History entry sent to the chat endpoints
+export interface ChatConversation {
+  document_id: string; // "ALL" = knowledge-base chat
+  title: string;
+  type: string;
+  message_count: number;
+  questions: number;
+  first_question: string;
+  last_message: string;
+  last_role: 'user' | 'model';
+  started_at: number;
+  last_at: number;
+}
+
 export interface ChatHistoryItem {
   role: 'user' | 'model';
   text: string;
@@ -208,7 +221,12 @@ export const chatAPI = {
   getKnowledgeBaseHistory: async (): Promise<ChatMessage[]> => {
     const response = await api.get('/api/chat/history');
     return response.data;
-  }
+  },
+
+  /** Every saved chat (one per document, plus "ALL" for the knowledge base), newest first */
+  getConversations: async (): Promise<ChatConversation[]> => (await api.get('/api/chat/conversations')).data,
+
+  clearHistory: async (documentId: string) => (await api.delete(`/api/chat/history/${documentId}`)).data,
 };
 
 // AI Features API - every generation is saved as a study set and returned

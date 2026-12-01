@@ -8,6 +8,8 @@ import { Tooltip } from './Tooltip';
 import { RollText } from '../motion';
 import {
   LayoutDashboard,
+  TrendingUp,
+  History,
   Files,
   MessageSquareText,
   Zap,
@@ -46,6 +48,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: 'Overview',
     items: [
       { view: AppView.DASHBOARD, icon: LayoutDashboard, label: 'Dashboard', tip: 'Overview of your study progress' },
+      { view: AppView.PROGRESS, icon: TrendingUp, label: 'Progress', tip: 'Streak, quiz scores, mastery and weak topics' },
       { view: AppView.DOCUMENTS, icon: Files, label: 'Documents', tip: 'Manage your study materials' },
     ],
   },
@@ -53,6 +56,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: 'Learn together',
     items: [
       { view: AppView.CHAT, icon: MessageSquareText, label: 'AI Chat', tip: 'Chat with your documents' },
+      { view: AppView.HISTORY, icon: History, label: 'Chat History', tip: 'Find and reopen earlier chats' },
       { view: AppView.ROOMS, icon: Users, label: 'Study Rooms', tip: 'Study live with classmates' },
     ],
   },
