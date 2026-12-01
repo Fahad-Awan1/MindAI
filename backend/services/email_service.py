@@ -21,6 +21,7 @@ settings = get_settings()
 logger = logging.getLogger("mindai.email")
 
 CODE_MINUTES = 15
+SEND_ATTEMPTS = 3  # tries per email when the mail server drops the connection
 
 
 class EmailError(Exception):
@@ -51,14 +52,23 @@ def _send_sync(to: str, subject: str, html_body: str, text_body: str) -> None:
         print(f"\n--- EMAIL (SMTP not configured) to {to}: {subject}\n{text_body}\n---\n", flush=True)
         return
 
-    try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
-            smtp.starttls()
-            smtp.login(settings.smtp_user, settings.smtp_password)
-            smtp.send_message(msg)
-    except (smtplib.SMTPException, OSError) as e:
-        logger.error("Sending email to %s failed: %s", to, e)
-        raise EmailError("We couldn't send the email right now. Please try again in a minute.") from e
+    # Gmail sometimes drops the connection (e.g. "connection forcibly closed"); a fresh attempt usually works
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        try:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+                smtp.starttls()
+                smtp.login(settings.smtp_user, settings.smtp_password)
+                smtp.send_message(msg)
+            return
+        except smtplib.SMTPAuthenticationError as e:
+            # Wrong username/app password: retrying won't help
+            logger.error("Sending email to %s failed (login rejected): %s", to, e)
+            raise EmailError("We couldn't send the email right now. Please try again in a minute.") from e
+        except (smtplib.SMTPException, OSError) as e:
+            logger.warning("Sending email to %s failed (attempt %d of %d): %s", to, attempt, SEND_ATTEMPTS, e)
+            if attempt == SEND_ATTEMPTS:
+                raise EmailError("We couldn't send the email right now. Please try again in a minute.") from e
+            time.sleep(attempt * 1.5)
 
 
 async def send_email(to: str, subject: str, html_body: str, text_body: str) -> None:
