@@ -170,6 +170,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
   useEffect(() => watchInstallable(setInstallable), []);
   let itemIndex = 0;
 
+  // Chats and folders (hidden in the slim desktop rail)
+  const chatsBlock = chats ? (
+    <div className={`mb-3 pb-3 border-b border-white/[0.06] ${railHide}`}>
+      <SidebarChats
+        {...chats}
+        onOpen={c => { chats.onOpen(c); onClose(); }}
+        onNewChat={() => { chats.onNewChat(); onClose(); }}
+      />
+    </div>
+  ) : null;
+
   return (
     <>
       {/* Mobile Overlay */}
@@ -229,7 +240,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
               const isClosed = closed.includes(section.title);
               const hasActive = section.items.some(i => i.view === currentView);
               return (
-                <div key={section.title} className={rail ? 'mb-4 md:mb-2' : 'mb-3'}>
+                <React.Fragment key={section.title}>
+                {/* Chats and folders sit above the last section (About), which stays at the very bottom */}
+                {sectionIndex === NAV_SECTIONS.length - 1 && chatsBlock}
+                <div className={rail ? 'mb-4 md:mb-2' : 'mb-3'}>
                   {/* Section heading: folds the group (full sidebar) / a thin divider (rail) */}
                   <button
                     type="button"
@@ -288,20 +302,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
                     </div>
                   </div>
                 </div>
+                </React.Fragment>
               );
             })}
           </div>
-
-          {/* Chats and folders (hidden in the slim desktop rail) */}
-          {chats && (
-            <div className={railHide}>
-              <SidebarChats
-                {...chats}
-                onOpen={c => { chats.onOpen(c); onClose(); }}
-                onNewChat={() => { chats.onNewChat(); onClose(); }}
-              />
-            </div>
-          )}
         </nav>
 
         {/* Bottom Section */}
