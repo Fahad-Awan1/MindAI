@@ -110,7 +110,7 @@ export const ChatsPanel: React.FC<Props> = ({
         setMenu(m => (m?.id === id && m.kind === kind ? null : { kind, id, rect }));
       }}
       aria-label={label}
-      className={`flex-shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 transition-opacity ${menu?.id === id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover/row:opacity-100 focus:opacity-100'}`}
+      className={`flex-shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-indigo-700 hover:bg-indigo-100/70 transition-opacity ${menu?.id === id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover/row:opacity-100 focus:opacity-100'}`}
     >
       <MoreHorizontal className="w-4 h-4" />
     </button>
@@ -155,7 +155,7 @@ export const ChatsPanel: React.FC<Props> = ({
           onClick={() => renaming !== c.id && pick(c)}
           onKeyDown={e => { if (e.key === 'Enter' && renaming !== c.id) pick(c); }}
           title={`${c.title}\n${c.document_title ?? ''}`}
-          className={`group/row flex items-center gap-2 rounded-lg py-2 pr-1 cursor-pointer transition-colors ${nested ? 'pl-7' : 'pl-3'} ${active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
+          className={`group/row flex items-center gap-2 rounded-lg py-2 pr-1 cursor-pointer transition-colors ${nested ? 'pl-7' : 'pl-3'} ${active ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-100' : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'}`}
         >
           {c.document_id === 'ALL'
             ? <Layers className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
@@ -199,19 +199,19 @@ export const ChatsPanel: React.FC<Props> = ({
       <div className="md:hidden absolute inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] animate-fade-in" onClick={onClose} />
       <aside
         ref={rootRef}
-        className="absolute md:relative inset-y-0 left-0 z-40 md:z-10 w-[85%] max-w-[300px] md:w-72 flex-shrink-0 flex flex-col bg-white/95 md:bg-white/70 backdrop-blur-xl border-r border-slate-200/70 shadow-xl md:shadow-none animate-slide-in-right"
+        className="absolute md:relative inset-y-0 left-0 z-40 md:z-10 w-[85%] max-w-[300px] md:w-72 flex-shrink-0 flex flex-col bg-gradient-to-b from-indigo-50 via-[#f3f1ff] to-violet-50 border-r border-indigo-200/70 shadow-xl md:shadow-[4px_0_16px_-8px_rgba(79,70,229,0.18)] animate-slide-in-right"
         aria-label="Chat history"
       >
-        <div className="px-4 pt-4 pb-3 border-b border-slate-200/60">
+        <div className="px-4 pt-4 pb-3 border-b border-indigo-100">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">Chats</span>
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-400">Chats</span>
             <span className="flex items-center gap-1">
               <button type="button" onClick={() => setCreatingFolder(true)} title="New folder" aria-label="New folder"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100">
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-indigo-400 hover:text-indigo-700 hover:bg-white">
                 <FolderPlus className="w-4 h-4" />
               </button>
               <button type="button" onClick={onClose} title="Hide chats" aria-label="Hide chats"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100">
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-indigo-400 hover:text-indigo-700 hover:bg-white">
                 <X className="w-4 h-4" />
               </button>
             </span>
@@ -226,7 +226,7 @@ export const ChatsPanel: React.FC<Props> = ({
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search chats"
-              className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-2 text-[13px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              className="w-full rounded-lg border border-indigo-100 bg-white pl-8 pr-3 py-2 text-[13px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
             />
           </div>
         </div>
@@ -256,7 +256,7 @@ export const ChatsPanel: React.FC<Props> = ({
                       tabIndex={0}
                       onClick={() => renaming !== f.id && toggleFolder(f.id)}
                       onKeyDown={e => { if (e.key === 'Enter') toggleFolder(f.id); }}
-                      className="group/row flex items-center gap-2 rounded-lg pl-3 pr-1 py-2 cursor-pointer text-slate-700 hover:bg-slate-100"
+                      className="group/row flex items-center gap-2 rounded-lg pl-3 pr-1 py-2 cursor-pointer text-slate-700 hover:bg-white/70"
                     >
                       {isOpen ? <FolderOpen className="w-4 h-4 flex-shrink-0 text-indigo-500" /> : <Folder className="w-4 h-4 flex-shrink-0 text-indigo-500" />}
                       <span className="flex-1 min-w-0">
@@ -290,7 +290,7 @@ export const ChatsPanel: React.FC<Props> = ({
 
               {loose.length > 0 && (
                 <>
-                  {folders.length > 0 && <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Recent</p>}
+                  {folders.length > 0 && <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-400">Recent</p>}
                   {loose.map(c => renderChat(c))}
                 </>
               )}
