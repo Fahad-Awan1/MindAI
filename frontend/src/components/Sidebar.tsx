@@ -6,10 +6,10 @@ import { initials } from '../auth/AuthContext';
 import { Logo, LogoMark } from './Logo';
 import { Tooltip } from './Tooltip';
 import { RollText } from '../motion';
+import { SidebarChats, SidebarChatsProps } from './SidebarChats';
 import {
   LayoutDashboard,
   TrendingUp,
-  History,
   Files,
   MessageSquareText,
   Zap,
@@ -39,6 +39,8 @@ interface SidebarProps {
   user: User | null;
   onOpenProfile: () => void;
   onLogout: () => void;
+  /** Chats and folders shown under the navigation (like ChatGPT / Claude) */
+  chats?: SidebarChatsProps;
 }
 
 type NavItem = { view: AppView; icon: React.ElementType; label: string; tip: string };
@@ -56,7 +58,6 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: 'Learn together',
     items: [
       { view: AppView.CHAT, icon: MessageSquareText, label: 'AI Chat', tip: 'Chat with your documents' },
-      { view: AppView.HISTORY, icon: History, label: 'Chat History', tip: 'Find and reopen earlier chats' },
       { view: AppView.ROOMS, icon: Users, label: 'Study Rooms', tip: 'Study live with classmates' },
     ],
   },
@@ -112,7 +113,7 @@ const writeJSON = (key: string, value: unknown) => {
   }
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, onClose, user, onOpenProfile, onLogout }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, onClose, user, onOpenProfile, onLogout, chats }) => {
   const listRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef(new Map<AppView, HTMLButtonElement>());
   const [pill, setPill] = useState<{ top: number; height: number } | null>(null);
@@ -290,6 +291,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isO
               );
             })}
           </div>
+
+          {/* Chats and folders (hidden in the slim desktop rail) */}
+          {chats && (
+            <div className={railHide}>
+              <SidebarChats
+                {...chats}
+                onOpen={c => { chats.onOpen(c); onClose(); }}
+                onNewChat={() => { chats.onNewChat(); onClose(); }}
+              />
+            </div>
+          )}
         </nav>
 
         {/* Bottom Section */}

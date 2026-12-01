@@ -87,7 +87,6 @@ export enum AppView {
   ROOMS = 'ROOMS',
   ABOUT = 'ABOUT',
   PROGRESS = 'PROGRESS',
-  HISTORY = 'HISTORY',
   // (The separate AI Study Group screen was folded into AI Chat's personalities)
 }
 

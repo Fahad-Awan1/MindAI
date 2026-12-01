@@ -59,17 +59,25 @@ export const getErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 // History entry sent to the chat endpoints
-export interface ChatConversation {
-  document_id: string; // "ALL" = knowledge-base chat
+/** One chat thread in the sidebar */
+export interface ConversationItem {
+  id: string;
   title: string;
-  type: string;
-  message_count: number;
-  questions: number;
-  first_question: string;
-  last_message: string;
-  last_role: 'user' | 'model';
-  started_at: number;
-  last_at: number;
+  document_id: string; // "ALL" = knowledge-base chat
+  document_title?: string;
+  folder_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ChatFolder {
+  id: string;
+  name: string;
+}
+
+export interface ChatSidebarData {
+  folders: ChatFolder[];
+  conversations: ConversationItem[];
 }
 
 export interface ChatHistoryItem {
@@ -118,10 +126,13 @@ export interface StreamOptions {
   onDelta: (text: string) => void;
   /** Numbered passages the answer may cite as [n] (sent before the answer) */
   onSources?: (sources: Source[]) => void;
+  /** The chat thread the message was saved in (sent first by the chat endpoints) */
+  onConversation?: (conversation: ConversationItem) => void;
   signal?: AbortSignal;
 }
 
 type StreamEvent =
+  | { type: 'conversation'; conversation: ConversationItem }
   | { type: 'sources'; sources: Source[] }
   | { type: 'delta'; text: string }
   | { type: 'done'; chat_id: string }
@@ -131,7 +142,7 @@ type StreamEvent =
  * POST to a streaming endpoint and read its NDJSON events, calling `onDelta` for each text piece.
  * Resolves with the saved chat message ID; rejects with StreamError (or AbortError if aborted).
  */
-export const streamChat = async (path: string, body: unknown, { onDelta, onSources, signal }: StreamOptions): Promise<{ chat_id: string }> => {
+export const streamChat = async (path: string, body: unknown, { onDelta, onSources, onConversation, signal }: StreamOptions): Promise<{ chat_id: string }> => {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -168,7 +179,8 @@ export const streamChat = async (path: string, body: unknown, { onDelta, onSourc
   const handleLine = (line: string) => {
     if (!line.trim()) return;
     const event = JSON.parse(line) as StreamEvent;
-    if (event.type === 'sources') onSources?.(event.sources);
+    if (event.type === 'conversation') onConversation?.(event.conversation);
+    else if (event.type === 'sources') onSources?.(event.sources);
     else if (event.type === 'delta') onDelta(event.text);
     else if (event.type === 'done') chatId = event.chat_id;
     else if (event.type === 'error') throw new StreamError(event.detail || 'The AI service failed.');
@@ -190,11 +202,18 @@ export const streamChat = async (path: string, body: unknown, { onDelta, onSourc
 
 // Chat API
 export const chatAPI = {
-  streamDocument: (documentId: string, message: string, history: ChatHistoryItem[], options: StreamOptions, persona?: string | null) =>
-    streamChat('/api/chat/document/stream', { document_id: documentId, message, history, persona: persona || null }, options),
+  /** `conversationId` continues a chat; without one a new chat is started */
+  streamDocument: (documentId: string, message: string, history: ChatHistoryItem[], options: StreamOptions, persona?: string | null, conversationId?: string | null) =>
+    streamChat('/api/chat/document/stream', {
+      document_id: documentId, message, history, persona: persona || null,
+      conversation_id: conversationId || null, new_conversation: !conversationId,
+    }, options),
 
-  streamKnowledgeBase: (message: string, history: ChatHistoryItem[], options: StreamOptions, persona?: string | null) =>
-    streamChat('/api/chat/knowledge-base/stream', { message, history, persona: persona || null }, options),
+  streamKnowledgeBase: (message: string, history: ChatHistoryItem[], options: StreamOptions, persona?: string | null, conversationId?: string | null) =>
+    streamChat('/api/chat/knowledge-base/stream', {
+      message, history, persona: persona || null,
+      conversation_id: conversationId || null, new_conversation: !conversationId,
+    }, options),
 
   chatWithDocument: async (documentId: string, message: string, history: ChatHistoryItem[]): Promise<ChatResponse> => {
     const response = await api.post('/api/chat/document', {
@@ -223,10 +242,27 @@ export const chatAPI = {
     return response.data;
   },
 
-  /** Every saved chat (one per document, plus "ALL" for the knowledge base), newest first */
-  getConversations: async (): Promise<ChatConversation[]> => (await api.get('/api/chat/conversations')).data,
+  // Sidebar: chat threads and folders
+  getSidebar: async (): Promise<ChatSidebarData> => (await api.get('/api/chat/sidebar')).data,
 
-  clearHistory: async (documentId: string) => (await api.delete(`/api/chat/history/${documentId}`)).data,
+  getConversationMessages: async (conversationId: string): Promise<ChatMessage[]> =>
+    (await api.get(`/api/chat/conversations/${conversationId}/messages`)).data,
+
+  renameConversation: async (conversationId: string, title: string): Promise<ConversationItem> =>
+    (await api.patch(`/api/chat/conversations/${conversationId}`, { title })).data,
+
+  /** `folderId` null takes the chat out of its folder */
+  moveConversation: async (conversationId: string, folderId: string | null): Promise<ConversationItem> =>
+    (await api.patch(`/api/chat/conversations/${conversationId}`, { folder_id: folderId })).data,
+
+  deleteConversation: async (conversationId: string) => (await api.delete(`/api/chat/conversations/${conversationId}`)).data,
+
+  createFolder: async (name: string): Promise<ChatFolder> => (await api.post('/api/chat/folders', { name })).data,
+
+  renameFolder: async (folderId: string, name: string): Promise<ChatFolder> =>
+    (await api.patch(`/api/chat/folders/${folderId}`, { name })).data,
+
+  deleteFolder: async (folderId: string) => (await api.delete(`/api/chat/folders/${folderId}`)).data,
 };
 
 // AI Features API - every generation is saved as a study set and returned

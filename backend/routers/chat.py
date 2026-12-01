@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import Dict, List, Optional
 import json
 import time
 import uuid
-from database import get_db, SessionLocal
-from models import Document, ChatMessage, User
+from database import conversation_title, get_db, SessionLocal
+from models import ChatFolder, Conversation, Document, ChatMessage, User
 from schemas import ChatRequest, ChatResponse, ChatMessage as ChatMessageSchema
 from services.rag_service import rag_service, format_sources, balanced_collection_sources
 from services.document_service import collection_source_names
@@ -33,6 +34,7 @@ def save_exchange(
     is_knowledge_base: bool,
     sources: Optional[List[Dict]] = None,
     persona: Optional[str] = None,
+    conversation_id: Optional[str] = None,
 ) -> str:
     """Persist a user message and the model's reply (with its cited sources); return the model message ID."""
     now_ms = int(time.time() * 1000)
@@ -45,7 +47,8 @@ def save_exchange(
         role="user",
         text=user_text,
         timestamp=now_ms,
-        is_knowledge_base=is_knowledge_base
+        is_knowledge_base=is_knowledge_base,
+        conversation_id=conversation_id,
     ))
     db.add(ChatMessage(
         id=model_msg_id,
@@ -57,9 +60,53 @@ def save_exchange(
         is_knowledge_base=is_knowledge_base,
         sources=json.dumps(sources) if sources else None,
         persona=persona,
+        conversation_id=conversation_id,
     ))
+    if conversation_id:
+        db.query(Conversation).filter(Conversation.id == conversation_id).update({Conversation.updated_at: now_ms + 1})
     db.commit()
     return model_msg_id
+
+
+def conversation_to_dict(c: Conversation) -> Dict:
+    return {
+        "id": c.id,
+        "title": c.title,
+        "document_id": "ALL" if c.is_knowledge_base else c.document_id,
+        "folder_id": c.folder_id,
+        "created_at": c.created_at,
+        "updated_at": c.updated_at,
+    }
+
+
+def resolve_conversation(db: Session, user: User, request: ChatRequest, document_id: Optional[str]) -> Conversation:
+    """
+    The chat thread a message goes into: the one the client names, a new one ("New chat"),
+    or - for clients that don't send either - the latest chat about this document.
+    """
+    is_kb = document_id is None
+    if request.conversation_id and not request.new_conversation:
+        conversation = db.query(Conversation).filter(
+            Conversation.id == request.conversation_id, Conversation.user_id == user.id).first()
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Chat not found")
+        if conversation.is_knowledge_base != is_kb or (not is_kb and conversation.document_id != document_id):
+            raise HTTPException(status_code=400, detail="This chat belongs to a different document. Start a new chat.")
+        return conversation
+    if not request.new_conversation:
+        latest = db.query(Conversation).filter(
+            Conversation.user_id == user.id, Conversation.is_knowledge_base == is_kb,
+            Conversation.document_id == document_id if not is_kb else Conversation.document_id.is_(None),
+        ).order_by(Conversation.updated_at.desc()).first()
+        if latest:
+            return latest
+    now = int(time.time() * 1000)
+    conversation = Conversation(id=uuid.uuid4().hex, user_id=user.id, document_id=document_id, is_knowledge_base=is_kb,
+                                title=conversation_title(request.message), folder_id=None, created_at=now, updated_at=now)
+    db.add(conversation)
+    db.commit()
+    db.refresh(conversation)
+    return conversation
 
 
 # How each AI personality answers in a one-to-one chat
@@ -136,6 +183,7 @@ async def chat_document(
     """Answer a question about one document. The closest chunks from the vector store are sent
     to the LLM as numbered sources, so the reply can cite them as [1], [2]..."""
     document = get_chat_document(db, user, request.document_id)
+    conversation = resolve_conversation(db, user, request, document.id)
     sources = await document_sources(retrieval_query(request), document)
 
     try:
@@ -151,8 +199,9 @@ async def chat_document(
         raise HTTPException(status_code=500, detail=f"Chat error: {str(e)}")
 
     response_text = normalize_citations(response_text)
-    model_msg_id = save_exchange(db, user.id, document.id, request.message, response_text, False, sources)
-    return ChatResponse(message=response_text, chat_id=model_msg_id)
+    model_msg_id = save_exchange(db, user.id, document.id, request.message, response_text, False, sources,
+                                 conversation_id=conversation.id)
+    return ChatResponse(message=response_text, chat_id=model_msg_id, conversation_id=conversation.id)
 
 
 @router.post("/knowledge-base", response_model=ChatResponse)
@@ -162,6 +211,7 @@ async def chat_knowledge_base(
     db: Session = Depends(get_db)
 ):
     """Chat with all documents (knowledge base) using RAG."""
+    conversation = resolve_conversation(db, user, request, None)
     sources = await find_sources(retrieval_query(request), all_document_ids(db, user))
 
     try:
@@ -176,17 +226,19 @@ async def chat_knowledge_base(
         raise HTTPException(status_code=500, detail=f"Chat error: {str(e)}")
 
     response_text = normalize_citations(response_text)
-    model_msg_id = save_exchange(db, user.id, None, request.message, response_text, True, sources)
-    return ChatResponse(message=response_text, chat_id=model_msg_id)
+    model_msg_id = save_exchange(db, user.id, None, request.message, response_text, True, sources,
+                                 conversation_id=conversation.id)
+    return ChatResponse(message=response_text, chat_id=model_msg_id, conversation_id=conversation.id)
 
 
 def _persist_callback(user_id: str, document_id: Optional[str], user_text: str, is_knowledge_base: bool, sources: List[Dict],
-                      persona: Optional[str] = None):
+                      persona: Optional[str] = None, conversation_id: Optional[str] = None):
     """Save the streamed exchange with a fresh session (the request-scoped one may be closed by then)."""
     def persist(text: str) -> Optional[str]:
         db = SessionLocal()
         try:
-            return save_exchange(db, user_id, document_id, user_text, text, is_knowledge_base, sources, persona)
+            return save_exchange(db, user_id, document_id, user_text, text, is_knowledge_base, sources, persona,
+                                 conversation_id=conversation_id)
         finally:
             db.close()
     return persist
@@ -203,13 +255,14 @@ async def chat_document_stream(
     {"type": "sources", "sources": [...]} first, then deltas, then done/error.
     """
     document = get_chat_document(db, user, request.document_id)
+    conversation = resolve_conversation(db, user, request, document.id)
     sources = await document_sources(retrieval_query(request), document)
     messages = with_persona(build_document_messages(request.history, document.content, request.message, format_sources(sources)), request.persona)
 
     return streaming_response(stream_answer(
         messages,
-        on_finish=_persist_callback(user.id, document.id, request.message, False, sources, request.persona),
-        prelude=[{"type": "sources", "sources": sources}],
+        on_finish=_persist_callback(user.id, document.id, request.message, False, sources, request.persona, conversation.id),
+        prelude=[{"type": "conversation", "conversation": conversation_to_dict(conversation)}, {"type": "sources", "sources": sources}],
     ))
 
 
@@ -220,13 +273,14 @@ async def chat_knowledge_base_stream(
     db: Session = Depends(get_db)
 ):
     """Chat with all documents (knowledge base), streaming NDJSON events with sources first."""
+    conversation = resolve_conversation(db, user, request, None)
     sources = await find_sources(retrieval_query(request), all_document_ids(db, user))
     messages = with_persona(build_knowledge_base_messages(request.history, request.message, format_sources(sources, include_titles=True)), request.persona)
 
     return streaming_response(stream_answer(
         messages,
-        on_finish=_persist_callback(user.id, None, request.message, True, sources, request.persona),
-        prelude=[{"type": "sources", "sources": sources}],
+        on_finish=_persist_callback(user.id, None, request.message, True, sources, request.persona, conversation.id),
+        prelude=[{"type": "conversation", "conversation": conversation_to_dict(conversation)}, {"type": "sources", "sources": sources}],
     ))
 
 
@@ -274,47 +328,101 @@ def get_chat_history(
     return _to_schema(messages)
 
 
-@router.get("/conversations")
-def list_conversations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Every saved chat of the user (one per document, plus the knowledge base), newest first."""
-    rows = db.query(ChatMessage).filter(ChatMessage.user_id == user.id).order_by(ChatMessage.timestamp).all()
-    groups: Dict[str, List[ChatMessage]] = {}
-    for m in rows:
-        key = "ALL" if m.is_knowledge_base else (m.document_id or "")
-        if key:
-            groups.setdefault(key, []).append(m)
-    titles = {d.id: (d.title, d.type) for d in db.query(Document).filter(Document.user_id == user.id).all()}
-    out = []
-    for key, msgs in groups.items():
-        if key != "ALL" and key not in titles:
+# ---------------------------------------------------------------------------------------------
+# Sidebar: chat threads and folders (like ChatGPT / Claude)
+# ---------------------------------------------------------------------------------------------
+
+class ConversationUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    folder_id: Optional[str] = None  # send null to take the chat out of its folder
+
+
+class FolderRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+def _owned_conversation(db: Session, user: User, conversation_id: str) -> Conversation:
+    conversation = db.query(Conversation).filter(Conversation.id == conversation_id, Conversation.user_id == user.id).first()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    return conversation
+
+
+def _owned_folder(db: Session, user: User, folder_id: str) -> ChatFolder:
+    folder = db.query(ChatFolder).filter(ChatFolder.id == folder_id, ChatFolder.user_id == user.id).first()
+    if folder is None:
+        raise HTTPException(status_code=404, detail="Folder not found")
+    return folder
+
+
+@router.get("/sidebar")
+def chat_sidebar(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The user's folders and chats (newest first) for the sidebar."""
+    doc_titles = {d.id: d.title for d in db.query(Document.id, Document.title).filter(Document.user_id == user.id).all()}
+    conversations = db.query(Conversation).filter(Conversation.user_id == user.id).order_by(Conversation.updated_at.desc()).all()
+    folders = db.query(ChatFolder).filter(ChatFolder.user_id == user.id).order_by(ChatFolder.created_at).all()
+    items = []
+    for c in conversations:
+        if not c.is_knowledge_base and c.document_id not in doc_titles:
             continue  # its document was deleted
-        title, doc_type = ("All documents (knowledge base)", "knowledge_base") if key == "ALL" else titles[key]
-        first_question = next((m.text for m in msgs if m.role == "user"), "")
-        last = msgs[-1]
-        out.append({
-            "document_id": key,
-            "title": title,
-            "type": doc_type,
-            "message_count": len(msgs),
-            "questions": sum(1 for m in msgs if m.role == "user"),
-            "first_question": first_question[:160],
-            "last_message": last.text[:200],
-            "last_role": last.role,
-            "started_at": msgs[0].timestamp,
-            "last_at": last.timestamp,
-        })
-    return sorted(out, key=lambda c: c["last_at"], reverse=True)
+        item = conversation_to_dict(c)
+        item["document_title"] = "All documents" if c.is_knowledge_base else doc_titles[c.document_id]
+        items.append(item)
+    return {"folders": [{"id": f.id, "name": f.name} for f in folders], "conversations": items}
 
 
-@router.delete("/history/{doc_id}")
-def clear_history(doc_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Delete a saved chat ("ALL" = the knowledge-base chat)."""
-    query = db.query(ChatMessage).filter(ChatMessage.user_id == user.id)
-    if doc_id == "ALL":
-        query = query.filter(ChatMessage.is_knowledge_base == True)  # noqa: E712
-    else:
-        get_user_document(db, user, doc_id)
-        query = query.filter(ChatMessage.document_id == doc_id, ChatMessage.is_knowledge_base == False)  # noqa: E712
-    deleted = query.delete(synchronize_session=False)
+@router.get("/conversations/{conversation_id}/messages", response_model=List[ChatMessageSchema])
+def conversation_messages(conversation_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _owned_conversation(db, user, conversation_id)
+    messages = db.query(ChatMessage).filter(ChatMessage.conversation_id == conversation_id).order_by(ChatMessage.timestamp).all()
+    return _to_schema(messages)
+
+
+@router.patch("/conversations/{conversation_id}")
+def update_conversation(conversation_id: str, request: ConversationUpdate, user: User = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """Rename a chat and/or move it into (or out of) a folder."""
+    conversation = _owned_conversation(db, user, conversation_id)
+    if request.title is not None:
+        conversation.title = " ".join(request.title.split())[:120] or conversation.title
+    if "folder_id" in request.model_fields_set:
+        if request.folder_id:
+            _owned_folder(db, user, request.folder_id)
+        conversation.folder_id = request.folder_id or None
     db.commit()
-    return {"deleted": deleted}
+    return conversation_to_dict(conversation)
+
+
+@router.delete("/conversations/{conversation_id}")
+def delete_conversation(conversation_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    conversation = _owned_conversation(db, user, conversation_id)
+    db.query(ChatMessage).filter(ChatMessage.conversation_id == conversation.id).delete(synchronize_session=False)
+    db.delete(conversation)
+    db.commit()
+    return {"message": "Chat deleted"}
+
+
+@router.post("/folders")
+def create_folder(request: FolderRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    folder = ChatFolder(id=uuid.uuid4().hex, user_id=user.id, name=" ".join(request.name.split()), created_at=int(time.time() * 1000))
+    db.add(folder)
+    db.commit()
+    return {"id": folder.id, "name": folder.name}
+
+
+@router.patch("/folders/{folder_id}")
+def rename_folder(folder_id: str, request: FolderRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    folder = _owned_folder(db, user, folder_id)
+    folder.name = " ".join(request.name.split())
+    db.commit()
+    return {"id": folder.id, "name": folder.name}
+
+
+@router.delete("/folders/{folder_id}")
+def delete_folder(folder_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Delete a folder; its chats are kept and move out of it."""
+    folder = _owned_folder(db, user, folder_id)
+    db.query(Conversation).filter(Conversation.folder_id == folder.id).update({Conversation.folder_id: None}, synchronize_session=False)
+    db.delete(folder)
+    db.commit()
+    return {"message": "Folder deleted"}

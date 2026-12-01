@@ -6,7 +6,7 @@ import os
 import time
 import uuid
 from database import SessionLocal, get_db
-from models import Document, QuestionBankItem, User
+from models import Conversation, Document, QuestionBankItem, User
 from schemas import DocumentResponse, CombineDocumentsRequest
 from services.document_service import process_document, delete_file, get_file_base64, extract_segments, document_segments, build_collection_content
 from services.indexing import index_segments
@@ -248,6 +248,9 @@ def delete_document(
 
     # Its question-bank items too, so bank quizzes ("shuffle", "missed", "due") don't keep serving them
     db.query(QuestionBankItem).filter(QuestionBankItem.user_id == user.id, QuestionBankItem.document_id == doc_id).delete(synchronize_session=False)
+
+    # Its chat threads (their messages are removed with the document via cascade)
+    db.query(Conversation).filter(Conversation.user_id == user.id, Conversation.document_id == doc_id).delete(synchronize_session=False)
 
     # Delete from database (chat messages are removed via cascade)
     db.delete(document)

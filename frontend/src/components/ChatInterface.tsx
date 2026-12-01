@@ -9,7 +9,7 @@ import { LogoMark } from './Logo';
 import { ChatComposer } from './chat/ChatComposer';
 import { useAuth, initials } from '../auth/AuthContext';
 import { Sparkles, Layers, Info, ArrowDown, Copy, Check, ListChecks, Lightbulb, HelpCircle, BookOpenText } from 'lucide-react';
-import { chatAPI, studyGroupAPI, getErrorMessage, ChatHistoryItem } from '../services/api';
+import { chatAPI, studyGroupAPI, getErrorMessage, ChatHistoryItem, ConversationItem } from '../services/api';
 
 const PERSONA_KEY = 'mindai.chatPersona';
 
@@ -22,6 +22,12 @@ interface ChatInterfaceProps {
   /** Pre-filled question (e.g. from the concept graph) */
   initialInput?: string | null;
   onInitialInputConsumed?: () => void;
+  /** Chat thread to show; none = a new chat (created when the first message is sent) */
+  conversationId?: string | null;
+  /** The open chat changed: created by the first message, or cleared when another document is chosen */
+  onConversationChange?: (conversation: ConversationItem | null) => void;
+  /** A message was saved (the sidebar re-sorts chats by last activity) */
+  onChatsChanged?: () => void;
 }
 
 // Local-only messages (intro / errors) that must not be sent to the AI as history
@@ -37,7 +43,11 @@ const STARTERS = [
   { icon: HelpCircle, text: 'Ask me 3 questions to test my understanding' },
 ];
 
-export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initialDocId, onSelectDoc, onOpenInReader, initialInput, onInitialInputConsumed }) => {
+export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initialDocId, onSelectDoc, onOpenInReader, initialInput, onInitialInputConsumed, conversationId, onConversationChange, onChatsChanged }) => {
+  // The chat thread messages are saved in (null until the first message of a new chat)
+  const conversationRef = useRef<string | null>(conversationId ?? null);
+  // The document whose chat is on screen (null until the first load)
+  const shownDocRef = useRef<string | null>(null);
   const { user } = useAuth();
   const [focusKey, setFocusKey] = useState(0);
   // Who answers: MindAI (null) or one of the AI personalities
@@ -118,14 +128,24 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
         };
 
     setMessages([introMessage]);
-    setIsHistoryLoading(true);
     isNearBottomRef.current = true;
 
-    const loadHistory = isAllDocs
-      ? chatAPI.getKnowledgeBaseHistory()
-      : chatAPI.getHistory(selectedDocId);
+    // Choosing another document starts a new chat. Compare with the document actually shown
+    // before (not "is this the first run"), because React may run this effect twice on mount.
+    const previousDoc = shownDocRef.current;
+    shownDocRef.current = selectedDocId;
+    if (previousDoc !== null && previousDoc !== selectedDocId && conversationRef.current) {
+      conversationRef.current = null;
+      onConversationChange?.(null);
+    }
+    const openId = conversationRef.current;
+    if (!openId) {
+      setIsHistoryLoading(false);
+      return;
+    }
+    setIsHistoryLoading(true);
 
-    loadHistory
+    chatAPI.getConversationMessages(openId)
       .then(history => {
         if (!cancelled && history.length > 0) {
           setMessages([introMessage, ...history]);
@@ -226,6 +246,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
     setStreamingId(replyId);
 
     let received = '';
+    const onConversation = (conversation: ConversationItem) => {
+      if (conversationRef.current) return;
+      conversationRef.current = conversation.id;
+      onConversationChange?.(conversation);
+    };
     const onSources = (sources: Source[]) => {
       setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, sources } : m)));
     };
@@ -235,10 +260,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
     };
 
     try {
+      const options = { onDelta, onSources, onConversation, signal: controller.signal };
       if (isAllDocs) {
-        await chatAPI.streamKnowledgeBase(text, history, { onDelta, onSources, signal: controller.signal }, persona);
+        await chatAPI.streamKnowledgeBase(text, history, options, persona, conversationRef.current);
       } else {
-        await chatAPI.streamDocument(selectedDoc!.id, text, history, { onDelta, onSources, signal: controller.signal }, persona);
+        await chatAPI.streamDocument(selectedDoc!.id, text, history, options, persona, conversationRef.current);
       }
     } catch (error) {
       if ((error as Error)?.name === 'AbortError') {
@@ -264,6 +290,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ documents, initial
       if (abortRef.current === controller) abortRef.current = null;
       setIsLoading(false);
       setStreamingId(null);
+      if (conversationRef.current) onChatsChanged?.();
     }
   };
 

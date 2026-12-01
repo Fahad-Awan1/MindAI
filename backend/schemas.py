@@ -45,11 +45,15 @@ class ChatRequest(BaseModel):
     use_knowledge_base: bool = False
     # Answer as one of the AI personalities (Maya, Leo, Zoe, Omar) instead of MindAI
     persona: Optional[Literal['explainer', 'skeptic', 'novice', 'devil']] = None
+    # Chat thread to continue; with new_conversation a new one is started ("New chat")
+    conversation_id: Optional[str] = None
+    new_conversation: bool = False
 
 
 class ChatResponse(BaseModel):
     message: str
     chat_id: str
+    conversation_id: Optional[str] = None
 
 
 # AI Features Schemas

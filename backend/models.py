@@ -93,6 +93,7 @@ class ChatMessage(Base):
     persona = Column(String, nullable=True)  # AI personality that wrote a model reply (None = MindAI)
     is_knowledge_base = Column(Boolean, default=False)  # True if knowledge base chat
     sources = Column(Text, nullable=True)  # JSON list of cited source passages (model messages)
+    conversation_id = Column(String, nullable=True, index=True)  # The chat thread this message belongs to
     
     # Relationships
     document = relationship("Document", back_populates="chat_messages")
@@ -420,3 +421,31 @@ class EmailCode(Base):
     attempts = Column(Integer, nullable=False, default=0)
     created_at = Column(BigInteger, nullable=False)
     used_at = Column(BigInteger, nullable=True)
+
+
+class ChatFolder(Base):
+    """A folder in the sidebar that the user groups chats into."""
+    __tablename__ = "chat_folders"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    created_at = Column(BigInteger, nullable=False)
+
+
+class Conversation(Base):
+    """
+    One chat thread, like a conversation in the sidebar of ChatGPT or Claude.
+
+    A document can have many conversations. Knowledge-base chats (all documents) have no document.
+    """
+    __tablename__ = "conversations"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    document_id = Column(String, nullable=True, index=True)
+    is_knowledge_base = Column(Boolean, nullable=False, default=False)
+    title = Column(String, nullable=False)
+    folder_id = Column(String, nullable=True, index=True)
+    created_at = Column(BigInteger, nullable=False)
+    updated_at = Column(BigInteger, nullable=False)

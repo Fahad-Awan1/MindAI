@@ -33,3 +33,4 @@ uploads/
 *.swp
 *.swo
 outbox/
+*.db.backup*

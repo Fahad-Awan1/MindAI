@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 
 import { Sidebar, VIEW_LABELS } from './components/Sidebar';
 import { DocumentList } from './components/DocumentList';
 import { ProgressPage } from './components/ProgressPage';
-import { ChatHistory } from './components/ChatHistory';
 import { ChatInterface } from './components/ChatInterface';
 import { QuizGenerator } from './components/QuizGenerator';
 import { Flashcards } from './components/Flashcards';
@@ -10,7 +9,7 @@ import { StudyPlanner } from './components/StudyPlanner';
 import { ExamGenerator } from './components/ExamGenerator';
 import { Dashboard } from './components/Dashboard';
 import { DocumentFile, AppView, StudySetSummary, STUDY_SET_VIEW, ReaderFocus, Source, ConceptRequest } from './types';
-import { documentsAPI, getErrorMessage } from './services/api';
+import { documentsAPI, chatAPI, getErrorMessage, ChatSidebarData, ConversationItem, ChatFolder } from './services/api';
 import { Menu, Loader2, X, Sparkles } from 'lucide-react';
 import { useAuth, initials } from './auth/AuthContext';
 import { AuthPage } from './components/AuthPage';
@@ -76,6 +75,11 @@ const Workspace: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>(() => (pendingInvite ? AppView.ROOMS : AppView.DASHBOARD));
   const [documents, setDocuments] = useState<DocumentFile[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  // Chats in the sidebar (like ChatGPT / Claude): the open one, and a counter that remounts the
+  // chat screen whenever a different chat (or a new one) is opened
+  const [chatSidebar, setChatSidebar] = useState<ChatSidebarData | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatSession, setChatSession] = useState(0);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -96,6 +100,55 @@ const Workspace: React.FC = () => {
   useEffect(() => {
     loadDocuments();
   }, []);
+
+  const refreshChats = useCallback(() => {
+    chatAPI.getSidebar().then(setChatSidebar).catch(err => console.error('Error loading chats:', err));
+  }, []);
+  useEffect(() => { refreshChats(); }, [refreshChats]);
+
+  const openConversation = (c: ConversationItem) => {
+    setActiveConversationId(c.id);
+    setSelectedDocId(c.document_id);
+    setChatSession(n => n + 1);
+    setCurrentView(AppView.CHAT);
+  };
+
+  const startNewChat = (documentId?: string | null) => {
+    setActiveConversationId(null);
+    if (documentId) setSelectedDocId(documentId);
+    setChatSession(n => n + 1);
+    setCurrentView(AppView.CHAT);
+  };
+
+  // Opening a document in chat continues its latest chat, or starts one
+  const openDocumentChat = (documentId: string) => {
+    const latest = chatSidebar?.conversations.find(c => c.document_id === documentId);
+    if (latest) openConversation(latest); else startNewChat(documentId);
+  };
+
+  const chatAction = (action: Promise<unknown>, failure: string) => {
+    action.then(refreshChats).catch(err => alert(`${failure}: ${getErrorMessage(err, 'Please try again.')}`));
+  };
+
+  const sidebarChats = {
+    data: chatSidebar,
+    activeId: currentView === AppView.CHAT ? activeConversationId : null,
+    onOpen: openConversation,
+    onNewChat: () => startNewChat(),
+    onRename: (id: string, title: string) => chatAction(chatAPI.renameConversation(id, title), 'Could not rename the chat'),
+    onMove: (id: string, folderId: string | null) => chatAction(chatAPI.moveConversation(id, folderId), 'Could not move the chat'),
+    onDelete: (c: ConversationItem) => {
+      if (!window.confirm(`Delete the chat "${c.title}"? This can't be undone.`)) return;
+      chatAction(chatAPI.deleteConversation(c.id), 'Could not delete the chat');
+      if (c.id === activeConversationId) startNewChat();
+    },
+    onCreateFolder: (name: string) => chatAction(chatAPI.createFolder(name), 'Could not create the folder'),
+    onRenameFolder: (id: string, name: string) => chatAction(chatAPI.renameFolder(id, name), 'Could not rename the folder'),
+    onDeleteFolder: (f: ChatFolder) => {
+      if (!window.confirm(`Delete the folder "${f.name}"? Its chats are kept.`)) return;
+      chatAction(chatAPI.deleteFolder(f.id), 'Could not delete the folder');
+    },
+  };
 
   // Android back button: close the menu or a dialog first, then step back through the screens visited
   const viewHistory = useRef<AppView[]>([]);
@@ -196,6 +249,7 @@ const Workspace: React.FC = () => {
       await documentsAPI.delete(id);
       setDocuments(prev => prev.filter(d => d.id !== id));
       if (selectedDocId === id) setSelectedDocId(null);
+      refreshChats(); // its chats are deleted with it
     } catch (error) {
       console.error('Error deleting document:', error);
       alert(`Failed to delete document: ${getErrorMessage(error, 'Please try again.')}`);
@@ -213,9 +267,8 @@ const Workspace: React.FC = () => {
   };
 
   const askTutorAbout = ({ documentId, concept }: ConceptRequest) => {
-    setSelectedDocId(documentId);
     setChatPrompt(`Explain "${concept}" and how it connects to the other ideas in this document.`);
-    setCurrentView(AppView.CHAT);
+    startNewChat(documentId);
   };
 
   const teachBackConcept = (request: ConceptRequest) => {
@@ -245,23 +298,23 @@ const Workspace: React.FC = () => {
             onUpload={handleUpload}
             onCombine={handleCombine}
             onDelete={handleDelete}
-            onSelect={(doc) => {
-              setSelectedDocId(doc.id);
-              setCurrentView(AppView.CHAT);
-            }}
+            onSelect={(doc) => openDocumentChat(doc.id)}
             onImported={() => loadDocuments()}
             onOpenDocument={async (id) => {
               await loadDocuments();
-              setSelectedDocId(id);
-              setCurrentView(AppView.CHAT);
+              startNewChat(id);
             }}
           />
         );
       case AppView.CHAT:
         return (
           <ChatInterface
+            key={chatSession}
             documents={documents}
             initialDocId={selectedDocId}
+            conversationId={activeConversationId}
+            onConversationChange={(c) => { setActiveConversationId(c?.id ?? null); if (c) refreshChats(); }}
+            onChatsChanged={refreshChats}
             onSelectDoc={setSelectedDocId}
             onOpenInReader={openInReader}
             initialInput={chatPrompt}
@@ -293,8 +346,6 @@ const Workspace: React.FC = () => {
         return <About />;
       case AppView.PROGRESS:
         return <ProgressPage onOpenSet={openStudySet} />;
-      case AppView.HISTORY:
-        return <ChatHistory onOpen={(id) => { setSelectedDocId(id); setCurrentView(AppView.CHAT); }} />;
       case AppView.AUDIO:
         return <AudioOverview documents={documents} {...setProps} />;
       case AppView.GRAPH:
@@ -361,6 +412,7 @@ const Workspace: React.FC = () => {
         user={user}
         onOpenProfile={() => setShowProfile(true)}
         onLogout={logout}
+        chats={sidebarChats}
       />
 
       {/* Main Content */}
