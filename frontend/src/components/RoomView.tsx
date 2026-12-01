@@ -741,7 +741,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ roomId, myDocuments, onBack,
                 <h3 className="text-xl font-display font-bold text-slate-900">Welcome to {detail.name}</h3>
                 <p className="text-sm text-slate-500 mt-2">Say hi, share a document, then type <span className="font-semibold text-indigo-600">@</span> to mention a classmate or ask an AI.</p>
                 <div className="flex flex-wrap justify-center gap-2 mt-5">
-                  {['Hi everyone! 👋', '@MindAI summarise the shared documents', '@Leo what are the weak points here?'].map(s => (
+                  {['Hi everyone', '@MindAI summarise the shared documents', '@Leo what are the weak points here?'].map(s => (
                     <button key={s} onClick={() => { setInput(s); setFocusKey(k => k + 1); }} className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 hover:-translate-y-0.5 transition-all duration-300 shadow-sm">
                       {s}
                     </button>

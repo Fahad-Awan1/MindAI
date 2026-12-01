@@ -2,6 +2,7 @@ from groq import AsyncGroq
 from typing import List, Dict, Optional, Any, AsyncIterator
 from config import get_settings
 from schemas import Flashcard, QuizQuestion, StudyTask, ExamPaper, ExamQuestion
+from services.document_service import collection_source_names, fit_content
 import json
 import re
 
@@ -155,21 +156,13 @@ def _convert_history(history: List[Dict]) -> List[Dict]:
 
 
 async def generate_summary(content: str) -> str:
-    """
-    Generate a concise summary of the provided text content.
-
-    Flow:
-    1. Truncate content to 10k chars to fit context window.
-    2. Construct a prompt asking for a 3-paragraph summary.
-    3. Call Groq API with the system and user messages.
-    4. Return the generated summary text.
-    """
+    """Short (max 3 paragraph) summary of a document, shown on its card in the library."""
     content = _content(content)
     if not content.strip():
         return "No text could be extracted from this document, so a summary is not available."
 
     try:
-        prompt = f"Please provide a concise summary (max 3 paragraphs) of this document. Focus on the key concepts and main arguments.\n\nDocument:\n{content[:10000]}"
+        prompt = f"Please provide a concise summary (max 3 paragraphs) of this document. Focus on the key concepts and main arguments.\n\nDocument:\n{fit_content(content, 10000)}"
 
         text = await _complete(
             messages=[
@@ -188,7 +181,8 @@ async def generate_summary(content: str) -> str:
 
 CHAT_TEMPERATURE = 0.7
 CHAT_MAX_TOKENS = 2048
-MARKDOWN_INSTRUCTION = "Format answers with Markdown (headings, bullet lists, bold key terms, tables) when it improves readability."
+MARKDOWN_INSTRUCTION = ("Format answers with Markdown (headings, bullet lists, bold key terms, tables) when it improves readability. "
+                        "Don't use HTML tags such as <br>; inside a table cell separate items with semicolons.")
 CITATION_INSTRUCTION = (
     "The context is split into numbered passages like [1], [2]. After each statement that uses a passage, "
     "cite it with its number in plain ASCII square brackets, e.g. [1] or [2][3] (not 【1】 or footnotes). "
@@ -210,23 +204,19 @@ def build_document_messages(
     message: str,
     rag_context: str = ""
 ) -> List[Dict]:
-    """
-    Build the Groq messages for chatting with a single document.
-
-    Flow:
-    1. Construct system message defining the assistant's persona.
-    2. Append RAG context (or truncated content) to the system message.
-    3. Convert chat history to the format expected by Groq API.
-    4. Append the new user message.
-    """
+    """Prompt for chatting with one document: retrieved sources (or the document text when
+    nothing was retrieved), the recent chat history and the new question."""
+    files = collection_source_names(content)
+    collection_note = (f"\nThis document is a collection of {len(files)} files: {'; '.join(files[:30])}. "
+                       "When asked for a summary or overview, cover every file, not just the first one.") if len(files) > 1 else ""
     system_message = f"""You are MindAI, an intelligent student assistant.
 Answer the user's questions based on the provided document and context.
-If the answer is not in the document or context, politely say so.
+If the answer is not in the document or context, politely say so.{collection_note}
 {MARKDOWN_INSTRUCTION}
 {CITATION_INSTRUCTION if rag_context else ""}
 
 DOCUMENT CONTEXT:
-{rag_context if rag_context else _content(content)[:30000]}"""
+{rag_context if rag_context else fit_content(content, 30000)}"""
 
     messages = [{"role": "system", "content": system_message}]
     messages.extend(_convert_history(history))
@@ -279,20 +269,13 @@ async def chat_with_knowledge_base(
 
 
 async def generate_flashcards(content: str, count: int = 10) -> List[Flashcard]:
-    """
-    Generate study flashcards from document content.
-
-    Flow:
-    1. Construct a prompt requesting JSON output.
-    2. Call Groq API in JSON mode.
-    3. Parse the JSON response into a list of Flashcard objects.
-    """
+    """Flashcards (front/back) from a document, requested from the model in JSON mode."""
     prompt = f"""Create {count} high-quality study flashcards from this document. The front should be a concept or question, and the back should be the definition or answer.
 
 Return a JSON object of the form {{"flashcards": [{{"front": "...", "back": "..."}}]}}.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -358,7 +341,7 @@ For each question, provide:
 Return a JSON object of the form {{"questions": [{{"question": "...", "options": ["...", "...", "...", "..."], "correct_answer_index": 0, "explanation": "...", "topic": "..."}}]}}.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -404,7 +387,7 @@ Break it down into logical sections. For each day, provide:
 Return a JSON object of the form {{"plan": [{{"day": 1, "topic": "...", "tasks": ["..."], "estimated_minutes": 60}}]}} with exactly {days} entries.
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -492,7 +475,7 @@ async def generate_mind_map(content: str) -> str:
     prompt = f"""Create a mind map using Mermaid.js syntax that represents the key concepts and hierarchy of this document. Return ONLY the Mermaid code starting with 'mindmap'. Use indentation to show hierarchy, keep each node short, and do not use parentheses, brackets or quotes inside node text. Do not include markdown code blocks or explanations.
 
 Document:
-{_content(content)[:10000]}"""
+{fit_content(content, 10000)}"""
 
     text = await _complete(
         messages=[
@@ -531,7 +514,7 @@ Return a JSON object with:
 - questions (array of objects with: id (integer), question (string), marks (integer), type ('short' or 'long'), answer_key (string))
 
 Document:
-{_content(content)[:15000]}"""
+{fit_content(content, 15000)}"""
 
     text = await _complete(
         messages=[
@@ -643,7 +626,7 @@ Use short names (1-5 words), ordered from most to least central.
 Return a JSON object of the form {{"concepts": ["...", "..."]}}.
 
 Document:
-{_content(content)[:12000]}"""
+{fit_content(content, 12000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are a helpful study assistant. Always respond with valid JSON."},
@@ -885,7 +868,7 @@ Return a JSON object of the form
 {{"title": "catchy episode title", "lines": [{{"speaker": "A", "text": "..."}}, {{"speaker": "B", "text": "..."}}]}}
 
 Document:
-{_content(content)[:12000]}"""
+{fit_content(content, 12000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are a skilled educational podcast writer. Always respond with valid JSON."},
@@ -936,7 +919,7 @@ Return a JSON object of the form
   "relations": [{{"source": "concept name", "target": "concept name", "label": "..."}}]}}
 
 Document:
-{_content(content)[:8000]}"""
+{fit_content(content, 8000)}"""
     text = await _complete(
         messages=[
             {"role": "system", "content": "You are an expert at building concept maps for learning. Always respond with valid JSON."},

@@ -222,7 +222,7 @@ export const TeachBack: React.FC<TeachBackProps> = ({ documents, initialSetId, o
           tone="text-teal-600"
           title="Teach It Back"
           accent={['Teach']}
-          subtitle="The best way to learn is to teach. Explain a concept in your own words and MindAI will grade your understanding against the document."
+          subtitle="Explain a concept in your own words. MindAI checks your explanation against the document and shows what you missed."
         />
 
         <div className="w-full max-w-2xl bg-white rounded-3xl shadow-xl border border-slate-100 p-8 relative overflow-hidden text-left tool-card spotlight">

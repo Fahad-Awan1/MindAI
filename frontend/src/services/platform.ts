@@ -15,7 +15,9 @@ export const isNative = Capacitor.isNativePlatform();
 export const publicOrigin = (): string | null => {
   if (!isNative) return null;
   try {
-    return new URL(API_BASE_URL).origin;
+    // The website's address (e.g. the Vercel deployment); falls back to the API address for setups
+    // where one tunnel serves both the website and the API
+    return new URL(import.meta.env.VITE_PUBLIC_WEB_URL || API_BASE_URL).origin;
   } catch {
     return null;
   }

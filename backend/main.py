@@ -19,13 +19,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Execute startup tasks.
-
-    Flow:
-    1. Initialize the database tables using init_db().
-    2. Print status messages to the console.
-    """
+    """Startup: create the tables, import old quizzes into the question bank, re-index outdated documents."""
     init_db()
     print("[OK] Database initialized")
     # Existing quizzes, exams and attempts go into the question bank once (skipped when already imported)
@@ -57,8 +51,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    # Also allow any local dev port (e.g. Vite falling back to 5174) and the Cloudflare tunnel address
-    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-z0-9-]+\.trycloudflare\.com)$",
+    # Also allow any local dev port (e.g. Vite falling back to 5174), the Cloudflare tunnel address
+    # and the Vercel deployment (production and preview URLs)
+    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-z0-9-]+\.(trycloudflare\.com|vercel\.app))$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

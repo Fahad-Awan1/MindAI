@@ -7,7 +7,7 @@ export interface DocumentFile {
     data: string;
     mime_type: string;
   };
-  type: 'text' | 'markdown' | 'pdf' | 'docx' | 'pptx' | 'lecture' | 'web';
+  type: 'text' | 'markdown' | 'pdf' | 'docx' | 'pptx' | 'lecture' | 'web' | 'collection';
   created_at: number;
   summary?: string;
 }
@@ -86,6 +86,8 @@ export enum AppView {
   GRAPH = 'GRAPH',
   ROOMS = 'ROOMS',
   ABOUT = 'ABOUT',
+  PROGRESS = 'PROGRESS',
+  HISTORY = 'HISTORY',
   // (The separate AI Study Group screen was folded into AI Chat's personalities)
 }
 

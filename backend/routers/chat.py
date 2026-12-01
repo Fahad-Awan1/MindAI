@@ -8,7 +8,8 @@ import uuid
 from database import get_db, SessionLocal
 from models import Document, ChatMessage, User
 from schemas import ChatRequest, ChatResponse, ChatMessage as ChatMessageSchema
-from services.rag_service import rag_service, format_sources
+from services.rag_service import rag_service, format_sources, balanced_collection_sources
+from services.document_service import collection_source_names
 from services.groq_service import (
     chat_with_document,
     chat_with_knowledge_base,
@@ -92,10 +93,33 @@ def get_chat_document(db: Session, user: User, document_id: Optional[str]) -> Do
 
 
 def all_document_ids(db: Session, user: User) -> List[str]:
-    ids = [doc_id for (doc_id,) in db.query(Document.id).filter(Document.user_id == user.id).all()]
+    rows = db.query(Document.id, Document.type).filter(Document.user_id == user.id).all()
+    # Collections repeat their source files' text; searching both would fill the answer's
+    # source slots with duplicates, so they're only searched when there's nothing else
+    ids = [doc_id for doc_id, doc_type in rows if doc_type != "collection"] or [doc_id for doc_id, _ in rows]
     if not ids:
         raise HTTPException(status_code=400, detail="No documents in knowledge base")
     return ids
+
+
+def retrieval_query(request: ChatRequest) -> str:
+    """
+    Text to search the documents with. Follow-ups like "explain more" or "only the second file"
+    say little on their own, so the previous question is searched together with the new one.
+    """
+    previous = next((str(m.get("text") or "") for m in reversed(request.history or [])
+                     if isinstance(m, dict) and m.get("role") == "user" and str(m.get("text") or "").strip()), "")
+    return f"{previous[:300]}\n{request.message}" if previous else request.message
+
+
+async def document_sources(query: str, document: Document) -> List[Dict]:
+    """Sources for a question about one document; collections get passages from every file in them."""
+    names = collection_source_names(document.content) if document.type == "collection" else []
+    if len(names) > 1:
+        sources = await run_in_threadpool(balanced_collection_sources, query, document.id, names)
+        if sources:
+            return sources
+    return await find_sources(query, [document.id])
 
 
 async def find_sources(query: str, document_ids: List[str]) -> List[Dict]:
@@ -109,17 +133,10 @@ async def chat_document(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """
-    Chat with a specific document using RAG (Retrieval Augmented Generation).
-
-    Flow:
-    1. Retrieve the document metadata from the database.
-    2. Retrieve numbered source passages from the vector store (`rag_service`).
-    3. Send the user query, history and sources to the LLM, which cites them as [n].
-    4. Save the exchange to the database and return the model's response.
-    """
+    """Answer a question about one document. The closest chunks from the vector store are sent
+    to the LLM as numbered sources, so the reply can cite them as [1], [2]..."""
     document = get_chat_document(db, user, request.document_id)
-    sources = await find_sources(request.message, [document.id])
+    sources = await document_sources(retrieval_query(request), document)
 
     try:
         response_text = await chat_with_document(
@@ -145,7 +162,7 @@ async def chat_knowledge_base(
     db: Session = Depends(get_db)
 ):
     """Chat with all documents (knowledge base) using RAG."""
-    sources = await find_sources(request.message, all_document_ids(db, user))
+    sources = await find_sources(retrieval_query(request), all_document_ids(db, user))
 
     try:
         response_text = await chat_with_knowledge_base(
@@ -186,7 +203,7 @@ async def chat_document_stream(
     {"type": "sources", "sources": [...]} first, then deltas, then done/error.
     """
     document = get_chat_document(db, user, request.document_id)
-    sources = await find_sources(request.message, [document.id])
+    sources = await document_sources(retrieval_query(request), document)
     messages = with_persona(build_document_messages(request.history, document.content, request.message, format_sources(sources)), request.persona)
 
     return streaming_response(stream_answer(
@@ -203,7 +220,7 @@ async def chat_knowledge_base_stream(
     db: Session = Depends(get_db)
 ):
     """Chat with all documents (knowledge base), streaming NDJSON events with sources first."""
-    sources = await find_sources(request.message, all_document_ids(db, user))
+    sources = await find_sources(retrieval_query(request), all_document_ids(db, user))
     messages = with_persona(build_knowledge_base_messages(request.history, request.message, format_sources(sources, include_titles=True)), request.persona)
 
     return streaming_response(stream_answer(
@@ -255,3 +272,49 @@ def get_chat_history(
     ).order_by(ChatMessage.timestamp).all()
 
     return _to_schema(messages)
+
+
+@router.get("/conversations")
+def list_conversations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Every saved chat of the user (one per document, plus the knowledge base), newest first."""
+    rows = db.query(ChatMessage).filter(ChatMessage.user_id == user.id).order_by(ChatMessage.timestamp).all()
+    groups: Dict[str, List[ChatMessage]] = {}
+    for m in rows:
+        key = "ALL" if m.is_knowledge_base else (m.document_id or "")
+        if key:
+            groups.setdefault(key, []).append(m)
+    titles = {d.id: (d.title, d.type) for d in db.query(Document).filter(Document.user_id == user.id).all()}
+    out = []
+    for key, msgs in groups.items():
+        if key != "ALL" and key not in titles:
+            continue  # its document was deleted
+        title, doc_type = ("All documents (knowledge base)", "knowledge_base") if key == "ALL" else titles[key]
+        first_question = next((m.text for m in msgs if m.role == "user"), "")
+        last = msgs[-1]
+        out.append({
+            "document_id": key,
+            "title": title,
+            "type": doc_type,
+            "message_count": len(msgs),
+            "questions": sum(1 for m in msgs if m.role == "user"),
+            "first_question": first_question[:160],
+            "last_message": last.text[:200],
+            "last_role": last.role,
+            "started_at": msgs[0].timestamp,
+            "last_at": last.timestamp,
+        })
+    return sorted(out, key=lambda c: c["last_at"], reverse=True)
+
+
+@router.delete("/history/{doc_id}")
+def clear_history(doc_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Delete a saved chat ("ALL" = the knowledge-base chat)."""
+    query = db.query(ChatMessage).filter(ChatMessage.user_id == user.id)
+    if doc_id == "ALL":
+        query = query.filter(ChatMessage.is_knowledge_base == True)  # noqa: E712
+    else:
+        get_user_document(db, user, doc_id)
+        query = query.filter(ChatMessage.document_id == doc_id, ChatMessage.is_knowledge_base == False)  # noqa: E712
+    deleted = query.delete(synchronize_session=False)
+    db.commit()
+    return {"deleted": deleted}

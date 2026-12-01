@@ -17,14 +17,7 @@ Base = declarative_base()
 
 
 def get_db():
-    """
-    Dependency for getting a database session.
-
-    Flow:
-    1. Create a new SessionLocal instance.
-    2. Yield the session to the requester.
-    3. Ensure the session is closed after use (finally block).
-    """
+    """FastAPI dependency: one database session per request, always closed afterwards."""
     db = SessionLocal()
     try:
         yield db

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { Sidebar, VIEW_LABELS } from './components/Sidebar';
 import { DocumentList } from './components/DocumentList';
+import { ProgressPage } from './components/ProgressPage';
+import { ChatHistory } from './components/ChatHistory';
 import { ChatInterface } from './components/ChatInterface';
 import { QuizGenerator } from './components/QuizGenerator';
 import { Flashcards } from './components/Flashcards';
@@ -152,14 +154,41 @@ const Workspace: React.FC = () => {
     }
   };
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (file: File): Promise<DocumentFile | undefined> => {
     try {
       const newDoc = await documentsAPI.upload(file);
       setDocuments(prev => [newDoc, ...prev]);
+      return newDoc;
     } catch (error) {
       console.error('Error uploading document:', error);
       alert(`Failed to upload "${file.name}": ${getErrorMessage(error, 'Please try again.')}`);
+      return undefined;
     }
+  };
+
+  // Several files combined into one collection: added to the library and opened in chat
+  const handleCombine = async (ids: string[], title: string) => {
+    const collection = await documentsAPI.combine(ids, title);
+    setDocuments(prev => [collection, ...prev]);
+    refreshUntilSummarized(collection.id);
+    return collection;
+  };
+
+  // A new collection's summary is written in the background: check back until it's ready (up to ~3 minutes)
+  const refreshUntilSummarized = (id: string, attempt = 0) => {
+    if (attempt >= 36) return;
+    window.setTimeout(async () => {
+      try {
+        const doc = await documentsAPI.getById(id);
+        if (doc.summary && doc.summary !== 'Generating summary...') {
+          setDocuments(prev => prev.map(d => d.id === id ? { ...d, summary: doc.summary } : d));
+          return;
+        }
+      } catch {
+        return; // Deleted meanwhile, or signed out
+      }
+      refreshUntilSummarized(id, attempt + 1);
+    }, 5000);
   };
 
   const handleDelete = async (id: string) => {
@@ -214,6 +243,7 @@ const Workspace: React.FC = () => {
           <DocumentList
             documents={documents}
             onUpload={handleUpload}
+            onCombine={handleCombine}
             onDelete={handleDelete}
             onSelect={(doc) => {
               setSelectedDocId(doc.id);
@@ -261,6 +291,10 @@ const Workspace: React.FC = () => {
         return <Rooms myDocuments={documents} onOpenInReader={openInReader} inviteCode={pendingInvite} onInviteHandled={() => setPendingInvite(null)} />;
       case AppView.ABOUT:
         return <About />;
+      case AppView.PROGRESS:
+        return <ProgressPage onOpenSet={openStudySet} />;
+      case AppView.HISTORY:
+        return <ChatHistory onOpen={(id) => { setSelectedDocId(id); setCurrentView(AppView.CHAT); }} />;
       case AppView.AUDIO:
         return <AudioOverview documents={documents} {...setProps} />;
       case AppView.GRAPH:

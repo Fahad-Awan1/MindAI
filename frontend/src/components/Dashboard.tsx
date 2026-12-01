@@ -511,8 +511,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ documents, onChangeView, o
           ) : (
             <div className="p-12 text-center text-slate-400 flex flex-col items-center">
               <FileText className="w-12 h-12 mb-4 text-slate-200 animate-float" />
-              <p className="font-medium">No documents found.</p>
-              <p className="text-sm mt-1">Start by uploading one!</p>
+              <p className="font-medium">No documents yet.</p>
+              <p className="text-sm mt-1">Upload a file from the Library to get started.</p>
             </div>
           )}
         </div>

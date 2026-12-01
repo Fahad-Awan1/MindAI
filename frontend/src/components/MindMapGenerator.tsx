@@ -122,9 +122,9 @@ export const MindMapGenerator: React.FC<MindMapGeneratorProps> = ({ documents, i
                glow="bg-pink-400"
                eyebrow="Visual thinking"
                tone="text-pink-600"
-               title="AI Mind Maps"
+               title="Mind Maps"
                accent={['Mind']}
-               subtitle="Transform dense text into clear, visual diagrams. Perfect for understanding relationships between concepts."
+               subtitle="Turns a document into a diagram of its main topics and how they connect."
              />
             
             <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8 relative overflow-hidden tool-card spotlight">
@@ -165,7 +165,7 @@ export const MindMapGenerator: React.FC<MindMapGeneratorProps> = ({ documents, i
       )}
 
       {isGenerating && (
-        <AiThinking title="Visualizing Concepts..." subtitle="Structuring information into a diagram." color="#ec4899" steps={['Reading your document', 'Finding the main branches', 'Drawing the map']} />
+        <AiThinking title="Building your mind map" subtitle="Finding the main topics and their sub-topics." color="#ec4899" steps={['Reading your document', 'Finding the main branches', 'Drawing the map']} />
       )}
 
       {mermaidCode && (

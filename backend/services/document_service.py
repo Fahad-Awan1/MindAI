@@ -1,5 +1,6 @@
 import os
 import base64
+import re
 import uuid
 from typing import Optional
 from PyPDF2 import PdfReader
@@ -93,17 +94,8 @@ def extract_text_from_pptx(file_data: bytes) -> str:
 
 
 def process_document(file_content: bytes, file_type: str) -> tuple[str, Optional[str]]:
-    """
-    Process document content based on file type.
-
-    Flow:
-    1. Check file type (text, pdf, docx, etc.).
-    2. For text/md: Decode directly.
-    3. For binary (pdf, docx, pptx):
-       - Extract text using specific libraries (PyPDF2, python-docx, python-pptx).
-       - Save the binary file to disk (`save_binary_file`).
-    4. Return tuple of (extracted_text, file_path).
-    """
+    """Extract the text of an uploaded file. Binary files (PDF, DOCX, PPTX) are also saved to disk;
+    returns (text, file_path)."""
     if file_type in ['text', 'markdown']:
         # Text files - decode directly (utf-8-sig strips a BOM if present)
         try:
@@ -245,7 +237,7 @@ def _text_segments(text: str) -> list:
         if stripped.startswith("#"):
             if any(l.strip() for l in lines):
                 segments.append((label, "\n".join(lines).strip()))
-            label, lines = stripped.lstrip("#").strip()[:80] or None, [line]
+            label, lines = stripped.lstrip("#").strip().removeprefix("📄").strip()[:80] or None, [line]
         else:
             lines.append(line)
     if any(l.strip() for l in lines):
@@ -283,3 +275,115 @@ def document_segments(document) -> list:
 
 def segments_to_text(segments: list) -> str:
     return "\n\n".join(text for _, text in segments).strip()
+
+
+# ---------------------------------------------------------------------------
+# Collections: several documents combined into one, so every AI tool (quiz, exam,
+# flashcards, study plan, mind map, chat...) can work across a whole course.
+# ---------------------------------------------------------------------------
+
+# Each source file in a collection starts with a heading that begins with this marker.
+# The text-segment splitter turns every "# ..." line into a labelled part, so citations
+# read like "Lecture 3.pptx · Slide 4", and `fit_content` uses the marker to give every
+# file a fair share of the text sent to the AI.
+COLLECTION_SOURCE_MARK = "# 📄 "
+_LABEL_TITLE_CHARS = 50
+_NOTE_NAMES = 30          # file names listed in the note sent to the AI
+_MIN_PART_CHARS = 250     # smallest useful excerpt per file
+_UNUSABLE_SUMMARIES = {"generating summary...", "summary generation failed."}
+
+
+def _short_title(title: str) -> str:
+    title = " ".join((title or "Untitled").split())
+    return title if len(title) <= _LABEL_TITLE_CHARS else title[:_LABEL_TITLE_CHARS - 1] + "…"
+
+
+def _source_block(document) -> str:
+    """One source document as headed parts: its summary first, then its pages/slides/sections."""
+    if document.type == "collection":
+        # Already made of marked sources - keep them as separate files
+        return (document.content or "").strip()
+
+    title = _short_title(document.title)
+    parts = []
+    summary = (document.summary or "").strip()
+    if summary and summary.lower() not in _UNUSABLE_SUMMARIES and not summary.lower().startswith("no text could be extracted"):
+        parts.append(("Overview", summary))
+    for label, text in document_segments(document):
+        text = (text or "").strip()
+        if text.startswith("#"):
+            # Markdown sections begin with their own heading; it is replaced by "Title · Label" below
+            text = text.split("\n", 1)[1].strip() if "\n" in text else ""
+        if text:
+            parts.append((label, text))
+
+    lines = []
+    for i, (label, text) in enumerate(parts):
+        heading = f"{title} · {label}" if label else title
+        lines.append(f"{COLLECTION_SOURCE_MARK if i == 0 else '# '}{heading}\n{text}")
+    return "\n\n".join(lines)
+
+
+def build_collection_content(documents) -> str:
+    """Text of a collection: every source document, each starting with a marked heading."""
+    blocks = [_source_block(d) for d in documents]
+    return "\n\n".join(b for b in blocks if b)
+
+
+def _collection_parts(content: str) -> list:
+    return [p.strip() for p in re.split(r"(?m)^(?=# 📄 )", content) if p.strip()]
+
+
+def _part_name(part: str) -> str:
+    first_line = part.splitlines()[0][len(COLLECTION_SOURCE_MARK):]
+    return first_line.split(" · ")[0].strip()
+
+
+def collection_source_names(content: Optional[str]) -> list:
+    """Names of the files in a collection (empty for an ordinary document)."""
+    content = content or ""
+    if not content.startswith(COLLECTION_SOURCE_MARK):
+        return []
+    return list(dict.fromkeys(_part_name(p) for p in _collection_parts(content)))
+
+
+def _sample(text: str, budget: int, windows: int = 3) -> str:
+    """At most ~`budget` characters of `text`: its start (heading + overview) and evenly spread excerpts."""
+    if len(text) <= budget:
+        return text
+    head_len = budget // 2
+    head, rest = text[:head_len], text[head_len:]
+    width = max(80, (budget - head_len) // windows)
+    if len(rest) <= width * windows:
+        return head + rest[:budget - head_len]
+    span = len(rest) - width
+    excerpts = [rest[round(i * span / (windows - 1)):][:width] for i in range(windows)]
+    return head + "\n…\n" + "\n…\n".join(e.strip() for e in excerpts)
+
+
+def fit_content(content: Optional[str], limit: int) -> str:
+    """
+    Up to `limit` characters of a document for an AI prompt.
+
+    Ordinary documents are cut at `limit`. Collections give every source file an equal share
+    (its overview plus excerpts from across the whole file) and tell the AI to cover all files,
+    so a quiz from 20 lectures doesn't only ask about the first one.
+    """
+    content = content or ""
+    if not content.startswith(COLLECTION_SOURCE_MARK):
+        return content[:limit]
+    parts = _collection_parts(content)
+    if len(parts) < 2:
+        return content[:limit]
+    total = len(parts)
+    names = [_part_name(p) for p in parts]
+    listed = "; ".join(names[:_NOTE_NAMES]) + (f"; and {total - _NOTE_NAMES} more" if total > _NOTE_NAMES else "")
+    note = (f"[This material combines {total} files: {listed}. "
+            f"Use ALL of them, spreading your output evenly across the files - do not focus only on the first one.]\n\n")
+    room = max(0, limit - len(note))
+    # Too many files for each to get a useful excerpt: use an evenly spread selection of them
+    keep = max(1, min(total, room // _MIN_PART_CHARS))
+    if keep < total:
+        parts = [parts[round(i * (total - 1) / (keep - 1))] for i in range(keep)] if keep > 1 else parts[:1]
+    budget = room // len(parts)
+    return (note + "\n\n".join(_sample(p, budget) for p in parts))[:limit]

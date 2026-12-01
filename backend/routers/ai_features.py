@@ -59,15 +59,7 @@ async def create_flashcards(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """
-    Generate flashcards from a specific document.
-
-    Flow:
-    1. Retrieve the document content from the database.
-    2. Call the LLM service (`generate_flashcards`) with the content.
-    3. The LLM extracts key concepts and defines terms.
-    4. Save the deck as a study set and return it.
-    """
+    """Make a flashcard deck from a document and save it as a study set."""
     document = get_document_with_text(db, user, request.document_id)
 
     flashcards = await run_generation(

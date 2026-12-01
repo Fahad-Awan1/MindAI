@@ -8,6 +8,9 @@ import { BloomPreset, DifficultySetting, GenerationEvent, Question, QuizQuestion
 import { TypeBadge } from './bits';
 import { LogoMark } from '../Logo';
 
+/** Most source documents one quiz/exam can be generated from (matches the backend limit) */
+const MAX_SOURCE_DOCS = 20;
+
 const WEAK_TOPIC_THRESHOLD = 70;
 const ALL_TYPES: QuizQuestionType[] = ['mcq', 'multi_select', 'true_false', 'fill_blank', 'matching', 'ordering', 'numeric', 'short_answer'];
 const TYPE_PRESETS: { label: string; types: QuizQuestionType[] }[] = [
@@ -114,7 +117,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({ documents, primaryDocId, o
 
   const toggleDoc = (id: string) => {
     setDocIds(prev => {
-      const next = prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= 5 ? prev : [...prev, id];
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_SOURCE_DOCS ? prev : [...prev, id];
       if (next.length && next[0] !== prev[0]) onPrimaryDocChange(next[0]);
       return next.length ? next : prev;
     });
@@ -216,7 +219,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({ documents, primaryDocId, o
 
       {/* Documents */}
       <section>
-        <Label icon={Files} aside={<span className="text-[11px] text-slate-400">{docIds.length}/5 selected</span>}>Source material</Label>
+        <Label icon={Files} aside={<span className="text-[11px] text-slate-400">{docIds.length}/{MAX_SOURCE_DOCS} selected</span>}>Source material</Label>
         <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto" data-lenis-prevent>
           {documents.map(doc => {
             const on = docIds.includes(doc.id);

@@ -16,14 +16,7 @@ def resolve_path(path: str) -> str:
 
 
 class Settings(BaseSettings):
-    """
-    Application settings loaded from environment variables.
-
-    Role:
-    - validating environment variables.
-    - providing default values for configuration.
-    - managing sensitive keys (API keys, secrets).
-    """
+    """Settings read from environment variables / backend/.env (API keys, paths, RAG and model options)."""
 
     groq_api_key: str
     secret_key: str = ""  # Signs login tokens; generated automatically when not set
